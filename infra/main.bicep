@@ -43,17 +43,17 @@ resource app 'Microsoft.Web/sites@2024-04-01' = {
   properties: {
     serverFarmId: plan.id
     httpsOnly: true
-    clientAffinityEnabled: true
+    clientAffinityEnabled: false
     publicNetworkAccess: 'Enabled'
     siteConfig: {
       linuxFxVersion: 'DOTNETCORE|10.0'
       appCommandLine: 'dotnet PoRedoMedia.Api.dll'
       alwaysOn: false // not available on F1
       webSocketsEnabled: true // SignalR run progress (/hubs/run)
-      http20Enabled: false
+      http20Enabled: true
       ftpsState: 'Disabled'
       minTlsVersion: '1.2'
-      use32BitWorkerProcess: true
+      use32BitWorkerProcess: false
       appSettings: [
         {
           name: 'KeyVault__Uri'
@@ -91,9 +91,9 @@ resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01'
     cors: {
       corsRules: [
         {
-          allowedOrigins: ['*']
+          allowedOrigins: ['https://${appName}.azurewebsites.net']
           allowedMethods: ['PUT', 'GET', 'HEAD', 'OPTIONS']
-          allowedHeaders: ['*']
+          allowedHeaders: ['x-ms-*', 'content-type', 'content-length']
           exposedHeaders: ['ETag']
           maxAgeInSeconds: 3600
         }

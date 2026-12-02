@@ -1,7 +1,7 @@
 using System.Net;
 using Microsoft.AspNetCore.Components;
 
-namespace PoRedoMedia.Client.Http;
+namespace PoRedoMedia.Client.Services.Http;
 
 /// <summary>
 /// Sends the browser to the sign-in page when the server says the session is over. Without this

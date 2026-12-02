@@ -1,7 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
-using PoRedoMedia.Client.Http;
-using PoRedoMedia.Client.LocalAi;
+using PoRedoMedia.Client.Services.Http;
+using PoRedoMedia.Client.Services.LocalAi;
 using PoRedoMedia.Client.Services;
 using PoRedoMedia.Shared.Models;
 using PoRedoMedia.Shared.Validation;
@@ -40,11 +40,8 @@ builder.Services.AddScoped<BehavioralTasteModel>();
 builder.Services.AddScoped<MovieApi>();
 builder.Services.AddScoped<MovieStore>();
 builder.Services.AddScoped<ComicApi>();
-// The form rules (Shared/Validation), the ones the API runs too: one registration each by type, injected by the pages.
-builder.Services.AddScoped<IValidator<ComicRequest>, ComicRequestValidator>();
-builder.Services.AddScoped<IValidator<MovieLessonRequest>, MovieLessonRequestValidator>();
-builder.Services.AddScoped<IValidator<MovieUploadRequest>, MovieUploadRequestValidator>();
-builder.Services.AddScoped<IValidator<PublishRequest>, PublishRequestValidator>();
+// The form rules (Shared/Validation), registered from one source of truth shared with the API.
+PoRedoMediaValidators.RegisterAll(new ScopedValidatorRegistrar(builder.Services));
 builder.Services.AddRadzenComponents();
 
 // Claims only, serialized by the server. The browser never holds a token.
@@ -55,3 +52,10 @@ builder.Services.AddAuthenticationStateDeserialization();
 var host = builder.Build();
 errors.Page = () => host.Services.GetService<Microsoft.AspNetCore.Components.NavigationManager>()?.Uri;
 await host.RunAsync();
+
+file sealed class ScopedValidatorRegistrar(IServiceCollection services) : IValidatorRegistrar
+{
+    public void Register<TModel, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TValidator>()
+        where TValidator : class, IValidator<TModel> =>
+        services.AddScoped<IValidator<TModel>, TValidator>();
+}

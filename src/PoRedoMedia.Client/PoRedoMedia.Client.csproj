@@ -15,10 +15,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <!-- IsTrimmable makes the publish trim this assembly, but the server names Routes (and the
-         router finds pages) only by reflection, so the trimmer would drop them and the app would
-         open blank. Keep the whole assembly; the analyzer above still guards the code. -->
-    <TrimmerRootAssembly Include="PoRedoMedia.Client" />
+    <!-- Root only Routes, @page components, and [JSInvokable] types so the rest of the client
+         assembly can be IL-trimmed during Release publish. -->
+    <TrimmerRootDescriptor Include="TrimmerRoots.xml" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />

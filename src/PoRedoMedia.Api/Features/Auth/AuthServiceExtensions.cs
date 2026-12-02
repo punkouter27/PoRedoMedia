@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -8,8 +9,10 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace PoRedoMedia.Api.Features.Auth;
 
-public static class AuthServiceExtensions
+public static partial class AuthServiceExtensions
 {
+    [GeneratedRegex(@"^https://login\.microsoftonline\.com/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/v2\.0$", RegexOptions.IgnoreCase)]
+    private static partial Regex EntraIssuerPattern();
     /// <summary>The sign-in cookie's name, unique to this app so other localhost apps cannot overwrite it.</summary>
     public const string AuthCookieName = ".PoRedoMedia.Auth";
 
@@ -95,6 +98,14 @@ public static class AuthServiceExtensions
 
         var tenantId = configuration[ConfigKeys.AzureAdTenantId] ?? "common";
         var allowedEmails = AllowedEmails(configuration);
+        // Fail closed in Production unless an allow-list is set or open sign-in is explicitly opted into.
+        if (environment.IsProduction()
+            && allowedEmails.Length == 0
+            && !configuration.GetValue<bool>("Auth:AllowAnyMicrosoftAccount"))
+        {
+            throw new InvalidOperationException(
+                $"{ConfigKeys.AuthAllowedEmails} is required in Production (or set Auth:AllowAnyMicrosoftAccount=true to allow any Microsoft account).");
+        }
         var allowedTenants = configuration[ConfigKeys.AzureAdAllowedTenantIds]?
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         auth.AddOpenIdConnect(options =>
@@ -128,22 +139,7 @@ public static class AuthServiceExtensions
                 return Task.CompletedTask;
             };
 
-            // Restrict to listed tenants when configured; otherwise accept any well-formed Entra
-            // v2 issuer (multi-tenant and personal accounts) and nothing else.
-            if (allowedTenants?.Length > 0)
-            {
-                options.TokenValidationParameters.ValidIssuers =
-                    allowedTenants.Select(t => $"https://login.microsoftonline.com/{t}/v2.0").ToArray();
-            }
-            else
-            {
-                options.TokenValidationParameters.IssuerValidator = (issuer, _, _) =>
-                    issuer is { } i
-                    && i.StartsWith("https://login.microsoftonline.com/", StringComparison.OrdinalIgnoreCase)
-                    && i.EndsWith("/v2.0", StringComparison.OrdinalIgnoreCase)
-                        ? i
-                        : throw new SecurityTokenInvalidIssuerException($"Untrusted issuer: {issuer}");
-            }
+            ConfigureEntraIssuerValidation(options.TokenValidationParameters, allowedTenants);
         });
 
         auth.AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, options =>
@@ -155,18 +151,8 @@ public static class AuthServiceExtensions
                 ValidateAudience = true,
                 ValidAudiences = [clientId!, $"api://{clientId}"],
                 ValidateIssuer = true,
-                ValidIssuers = allowedTenants?.Length > 0
-                    ? allowedTenants.Select(t => $"https://login.microsoftonline.com/{t}/v2.0").ToArray()
-                    : null,
-                IssuerValidator = allowedTenants?.Length > 0
-                    ? null
-                    : (issuer, _, _) =>
-                        issuer is { } i
-                        && i.StartsWith("https://login.microsoftonline.com/", StringComparison.OrdinalIgnoreCase)
-                        && i.EndsWith("/v2.0", StringComparison.OrdinalIgnoreCase)
-                            ? i
-                            : throw new SecurityTokenInvalidIssuerException($"Untrusted issuer: {issuer}")
             };
+            ConfigureEntraIssuerValidation(options.TokenValidationParameters, allowedTenants);
             options.Events = new JwtBearerEvents
             {
                 OnMessageReceived = ctx =>
@@ -197,4 +183,27 @@ public static class AuthServiceExtensions
         || (user?.Claims ?? [])
             .Where(c => c.Type is ClaimTypes.Email or "email" or "preferred_username")
             .Any(c => allowedEmails.Contains(c.Value, StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Restricts to listed tenants when configured; otherwise accepts only well-formed Entra v2
+    /// issuers carrying a GUID tenant segment. Shared by both OIDC and JWT Bearer validation.
+    /// </summary>
+    internal static void ConfigureEntraIssuerValidation(TokenValidationParameters parameters, string[]? allowedTenants)
+    {
+        if (allowedTenants?.Length > 0)
+        {
+            parameters.ValidIssuers = [.. allowedTenants.Select(t => $"https://login.microsoftonline.com/{t}/v2.0")];
+            parameters.IssuerValidator = null;
+        }
+        else
+        {
+            parameters.ValidIssuers = null;
+            parameters.IssuerValidator = (issuer, _, _) => ValidateEntraIssuer(issuer);
+        }
+    }
+
+    internal static string ValidateEntraIssuer(string? issuer) =>
+        issuer is not null && EntraIssuerPattern().IsMatch(issuer)
+            ? issuer
+            : throw new SecurityTokenInvalidIssuerException($"Untrusted issuer: {issuer}");
 }

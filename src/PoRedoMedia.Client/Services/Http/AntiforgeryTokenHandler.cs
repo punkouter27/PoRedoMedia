@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 
-namespace PoRedoMedia.Client.Http;
+namespace PoRedoMedia.Client.Services.Http;
 
 /// <summary>
 /// Attaches the antiforgery request token to every write. The secret half of the pair is an
@@ -20,6 +20,7 @@ public sealed partial class AntiforgeryTokenHandler(Func<HttpClient> tokenClient
     private const string TokenHeader = "X-CSRF-TOKEN";
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private HttpClient? _tokenClient;
     private string? _token;
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -68,8 +69,9 @@ public sealed partial class AntiforgeryTokenHandler(Func<HttpClient> tokenClient
             if (forceRefresh || _token is null)
             {
                 // A separate client: re-entering this pipeline while holding the gate would deadlock.
-                using var client = tokenClientFactory();
-                _token = (await client.GetFromJsonAsync("api/antiforgery/token", TokenJson.Default.TokenResponse, ct))?.Token;
+                // Reused across token refreshes instead of allocating/disposing a new HttpClient each time.
+                _tokenClient ??= tokenClientFactory();
+                _token = (await _tokenClient.GetFromJsonAsync("api/antiforgery/token", TokenJson.Default.TokenResponse, ct))?.Token;
             }
         }
         catch (HttpRequestException)
@@ -88,7 +90,11 @@ public sealed partial class AntiforgeryTokenHandler(Func<HttpClient> tokenClient
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _gate.Dispose();
+        if (disposing)
+        {
+            _tokenClient?.Dispose();
+            _gate.Dispose();
+        }
         base.Dispose(disposing);
     }
 

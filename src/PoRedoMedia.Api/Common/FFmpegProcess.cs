@@ -53,7 +53,7 @@ public sealed partial class FFmpegProcess
             if (e.Data is not null)
             {
                 stderr.AppendLine(e.Data);
-                _logger.LogTrace("[FFmpeg:{Job}] {Line}", jobLabel, e.Data);
+                _logger.LogTrace("[FFmpeg:{Job}] {Line}", jobLabel, WithoutSignatures(e.Data));
             }
         };
 
@@ -91,7 +91,7 @@ public sealed partial class FFmpegProcess
 
         PoTelemetry.FFmpegSeconds.Record(Stopwatch.GetElapsedTime(started).TotalSeconds, new KeyValuePair<string, object?>("exit", process.ExitCode));
         if (process.ExitCode != 0)
-            _logger.LogError("FFmpeg stderr for {Job}:\n{Stderr}", jobLabel, stderr);
+            _logger.LogError("FFmpeg stderr for {Job}:\n{Stderr}", jobLabel, WithoutSignatures(stderr.ToString()));
 
         return process.ExitCode;
     }
@@ -145,12 +145,12 @@ public sealed partial class FFmpegProcess
     /// </summary>
     public async Task<bool> HasAudioStreamAsync(string path, CancellationToken ct)
         => !string.IsNullOrWhiteSpace(await ProbeAsync(
-            $"-v error -select_streams a -show_entries stream=index -of csv=p=0 \"{path}\"", ct));
+            ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", path], ct));
 
     /// <summary>The container's duration in seconds, or 0 when ffprobe could not tell.</summary>
     public async Task<double> DurationSecondsAsync(string path, CancellationToken ct)
         => double.TryParse(
-               (await ProbeAsync($"-v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 \"{path}\"", ct))?.Trim(),
+               (await ProbeAsync(["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path], ct))?.Trim(),
                System.Globalization.NumberStyles.Float,
                System.Globalization.CultureInfo.InvariantCulture,
                out var duration) && duration > 0
@@ -166,7 +166,7 @@ public sealed partial class FFmpegProcess
     {
         try
         {
-            var psi = BuildPsi("ffmpeg", $"-hide_banner -nostats -i \"{path}\" -map 0:a:0 -af ebur128=framelog=quiet -f null -");
+            var psi = BuildPsi("ffmpeg", ["-hide_banner", "-nostats", "-i", path, "-map", "0:a:0", "-af", "ebur128=framelog=quiet", "-f", "null", "-"]);
             psi.RedirectStandardError = true;
             using var process = Process.Start(psi);
             if (process is null)
@@ -188,7 +188,7 @@ public sealed partial class FFmpegProcess
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            LogProbeFailed(ex, path);
+            LogProbeFailed(ex, WithoutSignatures(path));
             return null;
         }
     }
@@ -209,7 +209,7 @@ public sealed partial class FFmpegProcess
     /// <see cref="ProbeTimeout"/> (it is then killed, like a render that overruns). A probe had no
     /// limit at all, so one stuck on a damaged upload held the run's lane for good.
     /// </summary>
-    private async Task<string?> ProbeAsync(string args, CancellationToken ct)
+    private async Task<string?> ProbeAsync(string[] args, CancellationToken ct)
     {
         try
         {
@@ -233,7 +233,7 @@ public sealed partial class FFmpegProcess
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            LogProbeFailed(ex, WithoutSignatures(args));
+            LogProbeFailed(ex, WithoutSignatures(string.Join(' ', args)));
             return null;
         }
     }
@@ -299,6 +299,22 @@ public sealed partial class FFmpegProcess
     /// <summary>Builds a ProcessStartInfo, using the full exe path when FFmpegBinPath is configured.</summary>
     private ProcessStartInfo BuildPsi(string fileName, string arguments)
     {
+        var psi = CreateBasePsi(fileName);
+        psi.Arguments = arguments;
+        return psi;
+    }
+
+    /// <summary>Builds a ProcessStartInfo with discrete arguments via ArgumentList (no shell/quote interpolation).</summary>
+    private ProcessStartInfo BuildPsi(string fileName, IEnumerable<string> arguments)
+    {
+        var psi = CreateBasePsi(fileName);
+        foreach (var arg in arguments)
+            psi.ArgumentList.Add(arg);
+        return psi;
+    }
+
+    private ProcessStartInfo CreateBasePsi(string fileName)
+    {
         // When FFmpegBinPath is configured, resolve the full path to the executable so that
         // Windows can find it regardless of the current process's PATH environment variable.
         string resolvedFileName = fileName;
@@ -313,7 +329,6 @@ public sealed partial class FFmpegProcess
         return new ProcessStartInfo
         {
             FileName = resolvedFileName,
-            Arguments = arguments,
             RedirectStandardOutput = true,
             UseShellExecute = false,
             CreateNoWindow = true,

@@ -33,16 +33,24 @@ if (Test-Path $runtimes) {
 # verification below is behavioural instead.
 $tag = if ($env:FFMPEG_TAG) { $env:FFMPEG_TAG } else { 'latest' }
 $archive = if ($env:FFMPEG_ARCHIVE) { $env:FFMPEG_ARCHIVE } else { 'ffmpeg-n8.1-latest-linux64-gpl-8.1' }
+$downloadUrl = if ($env:FFMPEG_URL) { $env:FFMPEG_URL } else { "https://github.com/BtbN/FFmpeg-Builds/releases/download/$tag/$archive.tar.xz" }
 $font = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 
 $work = Join-Path ([IO.Path]::GetTempPath()) "ci-package-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Force $work | Out-Null
 try {
     $tarball = Join-Path $work 'ffmpeg.tar.xz'
-    curl -fsSL -o $tarball "https://github.com/BtbN/FFmpeg-Builds/releases/download/$tag/$archive.tar.xz"
-    if ($LASTEXITCODE -ne 0) { throw "ffmpeg download failed ($tag/$archive)" }
-    # Recorded in the log so a bad build can be identified afterwards.
-    "sha256 $((Get-FileHash $tarball -Algorithm SHA256).Hash.ToLowerInvariant())  ffmpeg.tar.xz"
+    curl -fsSL -o $tarball $downloadUrl
+    if ($LASTEXITCODE -ne 0) { throw "ffmpeg download failed ($downloadUrl)" }
+    # Recorded in the log so a bad build can be identified afterwards; verified when FFMPEG_SHA256 is pinned.
+    $actualSha = (Get-FileHash $tarball -Algorithm SHA256).Hash.ToLowerInvariant()
+    "sha256 $actualSha  ffmpeg.tar.xz"
+    if ($env:FFMPEG_SHA256) {
+        $expectedSha = $env:FFMPEG_SHA256.Trim().ToLowerInvariant()
+        if ($actualSha -ne $expectedSha) {
+            throw "ffmpeg SHA-256 mismatch: expected $expectedSha, got $actualSha"
+        }
+    }
 
     $bin = Join-Path $PublishDir 'ffmpeg'
     New-Item -ItemType Directory -Force $bin | Out-Null

@@ -1,4 +1,4 @@
-namespace PoRedoMedia.Client.LocalAi;
+namespace PoRedoMedia.Client.Services.LocalAi;
 
 /// <summary>Category of a local-inference failure.</summary>
 public enum LocalAiFailure

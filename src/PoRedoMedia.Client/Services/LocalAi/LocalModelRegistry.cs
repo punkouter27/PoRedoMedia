@@ -1,4 +1,4 @@
-namespace PoRedoMedia.Client.LocalAi;
+namespace PoRedoMedia.Client.Services.LocalAi;
 
 /// <summary>
 /// The browser-executable models. There is one: the picture describer.

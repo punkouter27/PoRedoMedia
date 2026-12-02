@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using PoRedoMedia.Shared.Models;
 
-namespace PoRedoMedia.Client.LocalAi;
+namespace PoRedoMedia.Client.Services.LocalAi;
 
 /// <summary>
 /// Entry point the UI uses for browser-native inference.

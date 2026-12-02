@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.JSInterop;
 
-namespace PoRedoMedia.Client.LocalAi;
+namespace PoRedoMedia.Client.Services.LocalAi;
 
 /// <summary>
 /// <see cref="ILocalInferenceRuntime"/> over the JS workers.

@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 
-namespace PoRedoMedia.Client.LocalAi;
+namespace PoRedoMedia.Client.Services.LocalAi;
 
 /// <summary>
 /// Hands a picture's bytes straight to the local-AI script (js/local-ai/local-ai-interop.js).

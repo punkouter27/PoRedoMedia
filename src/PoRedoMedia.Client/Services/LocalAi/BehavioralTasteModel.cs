@@ -1,6 +1,6 @@
 using PoRedoMedia.Shared.Models;
 
-namespace PoRedoMedia.Client.LocalAi;
+namespace PoRedoMedia.Client.Services.LocalAi;
 
 /// <summary>
 /// Lightweight online behavioral-cloning taste model (&lt;0.5 ms, pure C# WASM).

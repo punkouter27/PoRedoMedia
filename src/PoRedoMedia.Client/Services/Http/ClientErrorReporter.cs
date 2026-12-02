@@ -2,7 +2,7 @@ using System.Net.Http.Json;
 using Microsoft.Extensions.Logging;
 using PoRedoMedia.Shared.Models;
 
-namespace PoRedoMedia.Client.Http;
+namespace PoRedoMedia.Client.Services.Http;
 
 /// <summary>
 /// Sends the browser's errors to the server, where they join the server's own logs. A component

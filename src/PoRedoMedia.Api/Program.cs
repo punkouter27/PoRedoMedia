@@ -81,11 +81,8 @@ try
     builder.Services.AddComics(builder.Configuration, builder.Environment);
     builder.Services.AddPublishing(builder.Configuration, builder.Environment);
     builder.Services.AddSingleton(TimeProvider.System);
-    // The form rules (Shared/Validation), one registration each by type; endpoints take IValidator<T>.
-    builder.Services.AddScoped<IValidator<ComicRequest>, ComicRequestValidator>();
-    builder.Services.AddScoped<IValidator<MovieLessonRequest>, MovieLessonRequestValidator>();
-    builder.Services.AddScoped<IValidator<MovieUploadRequest>, MovieUploadRequestValidator>();
-    builder.Services.AddScoped<IValidator<PublishRequest>, PublishRequestValidator>();
+    // The form rules (Shared/Validation), registered from one source of truth shared with the client.
+    PoRedoMediaValidators.RegisterAll(new ScopedValidatorRegistrar(builder.Services));
     builder.Services.AddSingleton<IRenderQuota, RenderQuotaService>();
     builder.Services.AddSingleton<PoRedoMedia.Api.Common.Ai.HybridSoundIndex>();
     builder.Services.AddSingleton<IRunRepository, RunTableRepository>();
@@ -102,16 +99,23 @@ try
     builder.Services.AddPoAntiforgery(builder.Environment);
     builder.Services.AddPoRedoMediaAuth(builder.Configuration, builder.Environment);
 
-    // Deployed, the app sits behind the platform's proxy. Without its forwarded scheme the sign-in
-    // redirect and the share links would say http.
+    // Deployed, the app sits behind the single Azure App Service front-end proxy. Limit to 1 hop
+    // so callers cannot spoof additional X-Forwarded-* headers.
     builder.Services.Configure<ForwardedHeadersOptions>(o =>
     {
         o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        o.ForwardLimit = 1;
         o.KnownIPNetworks.Clear();
         o.KnownProxies.Clear();
     });
 
     var app = builder.Build();
+
+    if (!app.Environment.IsDevOrTest())
+    {
+        app.UseForwardedHeaders();
+        app.UseHsts();
+    }
 
     app.UseExceptionHandler();
 
@@ -145,16 +149,22 @@ try
     // Matches again only when the request above was sent to /not-found (an already matched request is left alone).
     app.UseRouting();
 
-    if (!app.Environment.IsDevOrTest())
-    {
-        app.UseForwardedHeaders();
-        app.UseHsts();
-    }
-
     // The commit this build came from (SDK-stamped as "<version>+<sha>"), so a deploy can prove which
     // build is answering: CI checks /health/live for X-Commit equal to the pushed sha.
     var commit = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
         ?.InformationalVersion.Split('+') is [_, var sha, ..] ? sha : "unknown";
+    const string contentSecurityPolicy =
+        "default-src 'self'; " +
+        "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; " +
+        "style-src 'self' 'unsafe-inline'; " +
+        "img-src 'self' data: blob: https://*.blob.core.windows.net http://127.0.0.1:* http://localhost:*; " +
+        "media-src 'self' data: blob: https://*.blob.core.windows.net http://127.0.0.1:* http://localhost:*; " +
+        "connect-src 'self' ws: wss: https://*.blob.core.windows.net http://127.0.0.1:* http://localhost:* https://huggingface.co https://*.hf.co; " +
+        "worker-src 'self' blob:; " +
+        "font-src 'self' data:; " +
+        "object-src 'none'; " +
+        "base-uri 'self'; " +
+        "frame-ancestors 'none'";
     app.Use((context, next) =>
     {
         var headers = context.Response.Headers;
@@ -162,6 +172,8 @@ try
         headers.XContentTypeOptions = "nosniff";
         headers.XFrameOptions = "DENY";
         headers["Referrer-Policy"] = "no-referrer";
+        headers["Content-Security-Policy"] = contentSecurityPolicy;
+        headers["Permissions-Policy"] = "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)";
         return next();
     });
 
@@ -220,9 +232,10 @@ try
         .AddAdditionalAssemblies(typeof(PoRedoMedia.Client.Routes).Assembly)
         .AllowAnonymous();
 
-    // The browser uploads to and reads from blob storage directly, so storage must accept the app's
-    // origin. Any origin is allowed: every such request already needs a signed, expiring link.
-    if (app.Services.GetRequiredService<StorageClients>() is { IsConfigured: true } storage)
+    // Local Azurite starts without CORS rules; configure them only in Dev/Test. Production blob CORS
+    // is pinned to the App Service origin in infra/main.bicep and never overwritten with '*' at runtime.
+    if (app.Environment.IsDevOrTest()
+        && app.Services.GetRequiredService<StorageClients>() is { IsConfigured: true } storage)
     {
         try
         {
@@ -259,3 +272,10 @@ static bool IsPageNavigation(HttpRequest request) =>
     && request.Headers.Accept.Any(a => a?.Contains("text/html", StringComparison.OrdinalIgnoreCase) == true);
 
 public partial class Program;
+
+file sealed class ScopedValidatorRegistrar(IServiceCollection services) : IValidatorRegistrar
+{
+    public void Register<TModel, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TValidator>()
+        where TValidator : class, IValidator<TModel> =>
+        services.AddScoped<IValidator<TModel>, TValidator>();
+}

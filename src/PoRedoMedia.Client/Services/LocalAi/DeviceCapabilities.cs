@@ -1,4 +1,4 @@
-namespace PoRedoMedia.Client.LocalAi;
+namespace PoRedoMedia.Client.Services.LocalAi;
 
 /// <summary>
 /// What the current browser/GPU can actually run. Produced by probing

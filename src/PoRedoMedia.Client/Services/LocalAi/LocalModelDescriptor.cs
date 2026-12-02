@@ -1,4 +1,4 @@
-namespace PoRedoMedia.Client.LocalAi;
+namespace PoRedoMedia.Client.Services.LocalAi;
 
 /// <summary>
 /// Quantization variant, ordered from smallest/fastest to largest/most accurate.

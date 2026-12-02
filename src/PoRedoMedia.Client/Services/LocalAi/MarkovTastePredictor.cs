@@ -1,4 +1,4 @@
-namespace PoRedoMedia.Client.LocalAi;
+namespace PoRedoMedia.Client.Services.LocalAi;
 
 /// <summary>
 /// 2nd-order Markov Chain user-pattern predictor (&lt;0.05 ms, pure C# WASM).

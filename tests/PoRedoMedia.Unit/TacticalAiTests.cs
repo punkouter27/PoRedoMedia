@@ -1,7 +1,7 @@
 using NSubstitute;
 using PoRedoMedia.Api.Common.Ai;
 using PoRedoMedia.Api.Features.Video.TacticalAi;
-using PoRedoMedia.Client.LocalAi;
+using PoRedoMedia.Client.Services.LocalAi;
 using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.Unit;

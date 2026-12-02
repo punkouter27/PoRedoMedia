@@ -48,10 +48,29 @@ public sealed class FormValidatorTests
         foreach (var source in new[] { "src/PoRedoMedia.Api/Program.cs", "src/PoRedoMedia.Client/Program.cs" })
         {
             var text = File.ReadAllText(Path.Combine(RepoRoot(), source));
-            foreach (var (model, validator) in new[] { ("ComicRequest", "ComicRequestValidator"), ("MovieLessonRequest", "MovieLessonRequestValidator"), ("MovieUploadRequest", "MovieUploadRequestValidator"), ("PublishRequest", "PublishRequestValidator") })
-                Assert.Contains($"AddScoped<IValidator<{model}>, {validator}>()", text, StringComparison.Ordinal);
+            Assert.Contains("PoRedoMediaValidators.RegisterAll(", text, StringComparison.Ordinal);
             Assert.DoesNotContain("AddValidatorsFrom", text, StringComparison.Ordinal);
         }
+
+        var recorded = new RecordingValidatorRegistrar();
+        PoRedoMediaValidators.RegisterAll(recorded);
+        Assert.Equal(
+            [
+                (typeof(ComicRequest), typeof(ComicRequestValidator)),
+                (typeof(MovieLessonRequest), typeof(MovieLessonRequestValidator)),
+                (typeof(MovieUploadRequest), typeof(MovieUploadRequestValidator)),
+                (typeof(PublishRequest), typeof(PublishRequestValidator)),
+            ],
+            recorded.Registrations);
+    }
+
+    private sealed class RecordingValidatorRegistrar : IValidatorRegistrar
+    {
+        public List<(Type Model, Type Validator)> Registrations { get; } = [];
+
+        public void Register<TModel, TValidator>()
+            where TValidator : class, FluentValidation.IValidator<TModel> =>
+            Registrations.Add((typeof(TModel), typeof(TValidator)));
     }
 
     private static string RepoRoot()

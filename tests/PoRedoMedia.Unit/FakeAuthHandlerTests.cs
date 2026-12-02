@@ -30,4 +30,16 @@ public sealed class FakeAuthHandlerTests
         Assert.True(Allowed(["owner@example.com", "friend@example.com"], "FRIEND@example.com"));
         Assert.False(Allowed(["owner@example.com"], "stranger@example.com"));
     }
+
+    [Fact]
+    public void Entra_issuer_validator_accepts_only_guid_tenant_v2_issuers()
+    {
+        const string valid = "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0";
+        Assert.Equal(valid, AuthServiceExtensions.ValidateEntraIssuer(valid));
+
+        Assert.Throws<Microsoft.IdentityModel.Tokens.SecurityTokenInvalidIssuerException>(
+            () => AuthServiceExtensions.ValidateEntraIssuer("https://login.microsoftonline.com/not-a-guid/v2.0"));
+        Assert.Throws<Microsoft.IdentityModel.Tokens.SecurityTokenInvalidIssuerException>(
+            () => AuthServiceExtensions.ValidateEntraIssuer("https://evil.example/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0"));
+    }
 }

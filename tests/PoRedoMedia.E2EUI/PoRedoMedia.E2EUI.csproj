@@ -3,7 +3,4 @@
     <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="Deque.AxeCore.Playwright" />
   </ItemGroup>
-  <ItemGroup>
-
-  </ItemGroup>
 </Project>

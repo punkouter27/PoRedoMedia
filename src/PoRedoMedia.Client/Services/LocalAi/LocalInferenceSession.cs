@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace PoRedoMedia.Client.LocalAi;
+namespace PoRedoMedia.Client.Services.LocalAi;
 
 /// <summary>Progress of a local run, surfaced to the UI.</summary>
 /// <param name="Stage">Coarse phase, for choosing the message and spinner.</param>

@@ -1,0 +1,18 @@
+<linker>
+  <!-- Preserve the router entry point, layout, all @page components, and [JSInvokable] targets so
+       the rest of PoRedoMedia.Client can be IL-trimmed during Release publish. -->
+  <assembly fullname="PoRedoMedia.Client">
+    <type fullname="PoRedoMedia.Client.Routes" preserve="all" />
+    <type fullname="PoRedoMedia.Client.Layout.MainLayout" preserve="all" />
+    <type fullname="PoRedoMedia.Client.Layout.NotFound" preserve="all" />
+    <type fullname="PoRedoMedia.Client.Layout.ShortcutKeys" preserve="all" />
+    <type fullname="PoRedoMedia.Client.Features.Account.Login" preserve="all" />
+    <type fullname="PoRedoMedia.Client.Features.Comics.CreateComic" preserve="all" />
+    <type fullname="PoRedoMedia.Client.Features.Create.Create" preserve="all" />
+    <type fullname="PoRedoMedia.Client.Features.Diag.Diag" preserve="all" />
+    <type fullname="PoRedoMedia.Client.Features.Library.Gallery" preserve="all" />
+    <type fullname="PoRedoMedia.Client.Features.Movies.CreateMovie" preserve="all" />
+    <type fullname="PoRedoMedia.Client.Services.BlobUploadService" preserve="all" />
+    <type fullname="PoRedoMedia.Client.Services.LocalAi.JsLocalInferenceRuntime" preserve="all" />
+  </assembly>
+</linker>

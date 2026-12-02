@@ -1,5 +1,5 @@
 using System.Net;
-using PoRedoMedia.Client.Http;
+using PoRedoMedia.Client.Services.Http;
 
 namespace PoRedoMedia.UnitTests;
 
