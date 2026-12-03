@@ -89,14 +89,17 @@ internal static partial class FFmpegArgs
 
     /// <summary>
     /// One panel as a clip: its stills shown one after another for their seconds (the bubbles appearing as they are
-    /// spoken), the whole slowly pushing in, with a quick fade at each end, over the panel's sound.
+    /// spoken), held still, with a quick fade at each end, over the panel's sound.
     /// </summary>
+    /// <remarks>
+    /// The panel does not move. A slow push-in (zoompan) rounded its crop to whole pixels every frame, so the picture
+    /// shook and crept upward; the owner asked for it to stay put (2026-12-03).
+    /// </remarks>
     internal static string ComicPanelVideoArgs(IReadOnlyList<(string Picture, double Seconds)> stills, string audio, string output)
     {
         if (stills.Count == 0)
             throw new ArgumentException("A panel needs at least one still.", nameof(stills));
         var seconds = stills.Sum(s => s.Seconds);
-        var frames = Math.Max(1, (int)Math.Round(seconds * 30));
         var fadeOut = Math.Max(0, seconds - 0.25);
         var sb = new StringBuilder("-y");
         foreach (var (picture, length) in stills)
@@ -104,9 +107,7 @@ internal static partial class FFmpegArgs
         sb.Append(CultureInfo.InvariantCulture, $" -i \"{audio}\" -filter_complex \"");
         for (var i = 0; i < stills.Count; i++)
             sb.Append(CultureInfo.InvariantCulture, $"[{i}:v]");
-        // zoompan is smoother from a picture twice the output size; its frame count runs across all the stills.
-        sb.Append(CultureInfo.InvariantCulture, $"concat=n={stills.Count}:v=1:a=0,scale={ComicFrame * 2}:{ComicFrame * 2},"
-            + $"zoompan=z='1+0.06*on/{frames}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={ComicFrame}x{ComicFrame}:fps=30,"
+        sb.Append(CultureInfo.InvariantCulture, $"concat=n={stills.Count}:v=1:a=0,scale={ComicFrame}:{ComicFrame},setsar=1,fps=30,"
             + $"fade=t=in:st=0:d=0.25,fade=t=out:st={S(fadeOut)}:d=0.25,format=yuv420p[v];"
             // The sound is padded to the panel's length, so a panel held longer than its words keeps the next one in step.
             + $"[{stills.Count}:a]apad[a]\"");

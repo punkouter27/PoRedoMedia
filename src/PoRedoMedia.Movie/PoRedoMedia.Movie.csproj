@@ -6,9 +6,6 @@
   <PropertyGroup>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <IsAotCompatible>true</IsAotCompatible>
-    <!-- The unused-using check only runs on build when documentation is generated; undocumented members are not an error. -->
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
   </PropertyGroup>
 
   <!-- The engine is grouped by what each part does, and every part sees the others, so no file lists them. -->

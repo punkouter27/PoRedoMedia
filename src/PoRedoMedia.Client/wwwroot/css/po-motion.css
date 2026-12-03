@@ -104,7 +104,7 @@
     to { transform: translate3d(100%, 0, 0); }
 }
 
-/* Specular glass rim-lighting paired with poTilt (--light-x / --light-y) */
+/* Specular glass rim-lighting that follows the pointer (--light-x / --light-y) */
 .po-glass {
     position: relative;
 }
@@ -121,8 +121,7 @@
         color-mix(in srgb, var(--po-accent) 18%, transparent), transparent 70%);
 }
 
-.po-glass:hover::after,
-.po-tilt::after {
+.po-glass:hover::after {
     opacity: 1;
 }
 

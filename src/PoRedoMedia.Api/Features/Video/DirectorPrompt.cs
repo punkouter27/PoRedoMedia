@@ -45,6 +45,8 @@ internal static class DirectorPrompt
         - sitcom: 90s TV sitcom and comedy club. Punchlines, awkward pauses, laugh-track timing.
         - drama: over-dramatic cinematic thriller. Heavy suspense, sudden cuts, intense captions.
         - anime: over-the-top shonen battle parody. High melodrama, "Nani?!" moments, freeze-frame tension.
+        - lynch: David Lynch surrealism. The ordinary made uncanny: deadpan dread, low drones and static, slow ominous
+          zooms, flicker, cryptic captions said with total sincerity (THE OWLS ARE NOT WHAT THEY SEEM energy, never quoted).
 
         INPUT
         - Scene labels, one per line: [i] t=<seconds> energy=<0..1> subject=(x,y) "<what happens>" tags: <tags>.
@@ -139,6 +141,7 @@ internal static class DirectorPrompt
             "sitcom" => "sitcom",
             "drama" => "drama",
             "anime" => "anime",
+            "lynch" => "lynch",
             _ => "standard",
         };
 

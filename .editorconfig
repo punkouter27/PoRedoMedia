@@ -7,7 +7,7 @@ charset = utf-8
 trim_trailing_whitespace = true
 insert_final_newline = true
 
-[*.{cs,razor}]
+[*.{cs,razor,xaml}]
 indent_size = 4
 
 [*.{json,yml,yaml,csproj,props,targets,slnx}]
@@ -17,6 +17,19 @@ indent_size = 2
 trim_trailing_whitespace = false
 
 [*.cs]
+# The code conventions, enforced by `dotnet format --verify-no-changes` and by the build (warnings are errors).
+csharp_style_namespace_declarations = file_scoped:warning
+dotnet_sort_system_directives_first = true
+csharp_using_directive_placement = outside_namespace:warning
+dotnet_diagnostic.IDE0005.severity = warning   # unused using
+dotnet_diagnostic.IDE0161.severity = warning   # file-scoped namespace
+
+# Code that is never used.
+dotnet_diagnostic.IDE0051.severity = warning   # private member never used
+dotnet_diagnostic.IDE0052.severity = warning   # private member written but never read
+dotnet_diagnostic.CA1823.severity = warning    # field never used
+
+# Rules from the recommended set that do not fit this app.
 dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1711.severity = none
 dotnet_diagnostic.CA1716.severity = none
@@ -24,3 +37,15 @@ dotnet_diagnostic.CA1848.severity = none
 dotnet_diagnostic.CA1859.severity = none
 dotnet_diagnostic.CA1873.severity = none
 dotnet_diagnostic.CA2007.severity = none
+
+# Create Movie's engine (src/PoRedoMedia.Movie), brought over from PoAutoRobo with its own settled rules.
+[src/PoRedoMedia.Movie/**.cs]
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:warning
+dotnet_diagnostic.CA1305.severity = none       # text shown to the user follows their own regional settings on purpose
+dotnet_diagnostic.CA1001.severity = none       # the engine's long-lived objects live until the process ends
+dotnet_diagnostic.CA1826.severity = none       # FirstOrDefault on a list reads better than index checks; these lists hold a handful of items
+dotnet_diagnostic.CA1861.severity = none       # inline arrays in one-off calls are clearer than a named static field
+
+[tests/**.cs]
+dotnet_diagnostic.CA1310.severity = none       # tests compare plain ASCII they wrote themselves
+dotnet_diagnostic.CA1822.severity = none       # test helpers stay instance methods so they read like the tests around them

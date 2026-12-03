@@ -160,7 +160,7 @@ public sealed partial class MovieStudio
         var (note, seen) = (film.Note, film.Note.Seen);
         var whole = part.Start <= 0.05 && part.End >= note.Length.TotalSeconds - 0.05;
         var graph = film.Facts.Width > 0
-            ? FfmpegArgs.Framing(film.Facts.Width, film.Facts.Height, shape, seen?.SubjectX ?? 0.5, part.Shaky, film.Luma > 0 ? FfmpegArgs.Brightness(film.Luma, targetLuma) : 0, always: !whole)
+            ? EpisodeFFmpegArgs.Framing(film.Facts.Width, film.Facts.Height, shape, seen?.SubjectX ?? 0.5, part.Shaky, film.Luma > 0 ? EpisodeFFmpegArgs.Brightness(film.Luma, targetLuma) : 0, always: !whole)
             : whole ? null : "[0:v]fps=30,setsar=1,format=yuv420p[v]";
         var path = note.Path;
         var length = note.Length;
@@ -174,7 +174,7 @@ public sealed partial class MovieStudio
                 var scratch = Files.NewScratchFile(".mp4");
                 try
                 {
-                    await engine.Runner.RunAsync(FfmpegArgs.Part(note.Path, part.Start, part.Length, graph, film.HasSound, scratch), Path.GetDirectoryName(scratch)!,
+                    await engine.Runner.RunAsync(EpisodeFFmpegArgs.Part(note.Path, part.Start, part.Length, graph, film.HasSound, scratch), Path.GetDirectoryName(scratch)!,
                         TimeSpan.FromSeconds(part.Length), null, ct);
                     Files.EnsureFolderFor(path);
                     File.Move(scratch, path, overwrite: true);
@@ -205,10 +205,10 @@ public sealed partial class MovieStudio
     {
         try
         {
-            var json = await engine.Runner.ProbeAsync(FfmpegArgs.Facts(film), ct);
-            return (FfmpegArgs.ReadFacts(json), json.Contains("\"audio\"", StringComparison.Ordinal));
+            var json = await engine.Runner.ProbeAsync(EpisodeFFmpegArgs.Facts(film), ct);
+            return (EpisodeFFmpegArgs.ReadFacts(json), json.Contains("\"audio\"", StringComparison.Ordinal));
         }
-        catch (Exception e) when (e is FfmpegException or IOException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is FFmpegException or IOException or System.Text.Json.JsonException)
         {
             return (new FilmFacts(0, 0, null, null), true);
         }
@@ -224,8 +224,8 @@ public sealed partial class MovieStudio
                 var work = Files.NewScratchFolder("luma");
                 try
                 {
-                    await engine.Runner.RunAsync(FfmpegArgs.Luma(film, "luma.txt"), work, null, null, ct);
-                    var values = FfmpegArgs.MetadataValues(await File.ReadAllTextAsync(Path.Combine(work, "luma.txt"), ct), "lavfi.signalstats.YAVG");
+                    await engine.Runner.RunAsync(EpisodeFFmpegArgs.Luma(film, "luma.txt"), work, null, null, ct);
+                    var values = EpisodeFFmpegArgs.MetadataValues(await File.ReadAllTextAsync(Path.Combine(work, "luma.txt"), ct), "lavfi.signalstats.YAVG");
                     await File.WriteAllTextAsync(scratch, (values.Count > 0 ? values.Average() : 0).ToString(CultureInfo.InvariantCulture), ct);
                 }
                 finally
@@ -235,7 +235,7 @@ public sealed partial class MovieStudio
             });
             return double.TryParse(await File.ReadAllTextAsync(kept, ct), NumberStyles.Float, CultureInfo.InvariantCulture, out var luma) ? luma : 0;
         }
-        catch (Exception e) when (e is FfmpegException or IOException)
+        catch (Exception e) when (e is FFmpegException or IOException)
         {
             return 0;
         }
@@ -270,15 +270,15 @@ public sealed partial class MovieStudio
                 {
                     var length = await engine.Runner.ProbeDurationAsync(film, ct);
                     var marks = Path.Combine(work, $"black{i}.txt");
-                    await engine.Runner.RunAsync(FfmpegArgs.Black(film, Path.GetFileName(marks)), work, null, null, ct);
-                    var black = File.Exists(marks) ? FfmpegArgs.MetadataValues(await File.ReadAllTextAsync(marks, ct), "lavfi.blackframe.pblack").Count : 0;
+                    await engine.Runner.RunAsync(EpisodeFFmpegArgs.Black(film, Path.GetFileName(marks)), work, null, null, ct);
+                    var black = File.Exists(marks) ? EpisodeFFmpegArgs.MetadataValues(await File.ReadAllTextAsync(marks, ct), "lavfi.blackframe.pblack").Count : 0;
                     if (length.TotalSeconds > 0 && black / (length.TotalSeconds * 5) > MostlyBlack)
                         faults[open.Episode.Clips[i].Id] = "it is mostly black";
                     var frame = Path.Combine(work, $"frame{i}.jpg");
-                    await engine.Runner.RunAsync(FfmpegArgs.Still(film, length / 2, EpisodeBuilder.FrameWidth, frame), work, null, null, ct);
+                    await engine.Runner.RunAsync(EpisodeFFmpegArgs.Still(film, length / 2, EpisodeBuilder.FrameWidth, frame), work, null, null, ct);
                     frames.Add((i + 1, frame));
                 }
-                catch (FfmpegException)
+                catch (FFmpegException)
                 {
                     // A clip that cannot be measured is not judged.
                 }
@@ -327,7 +327,7 @@ public sealed partial class MovieStudio
             if (lengths.Any(l => l <= 0)) return episode;
             var bedLength = (await engine.Runner.ProbeDurationAsync(bed, ct)).TotalSeconds;
             var beats = BeatGrid.Beats(beat, bedLength, lengths.Sum());
-            var trims = BeatGrid.Trims(lengths, FfmpegArgs.AudioCrossfade.TotalSeconds, beats, Math.Min(0.3, beat.Period / 2), 1.5);
+            var trims = BeatGrid.Trims(lengths, EpisodeFFmpegArgs.AudioCrossfade.TotalSeconds, beats, Math.Min(0.3, beat.Period / 2), 1.5);
 
             var clips = episode.Clips.ToList();
             var folder = Path.Combine(open.Folder, "showtime");

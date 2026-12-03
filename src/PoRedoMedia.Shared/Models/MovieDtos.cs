@@ -68,15 +68,11 @@ public sealed record MovieMarkDto(string Title, double Start, bool Bookend);
 /// <summary>The quick preview: the small video and where each clip starts in it.</summary>
 public sealed record MoviePreviewDto(string Url, MovieMarkDto[] Marks, double Seconds);
 
-public sealed record MovieTeaserMomentDto(int Clip, double Start, double Length);
-
-/// <summary>A ten-second upright teaser. <paramref name="Clip"/> numbers count from 1.</summary>
-public sealed record MovieTeaserDto(string Hook, bool Keep, bool Fill, MovieTeaserMomentDto[] Moments);
 
 /// <summary>What goes with the finished video when it is uploaded.</summary>
 public sealed record MoviePublishDto(
     string? MasterUrl, string? MasterName, string? MasterSize, string Title, string Description, string Tags, string Chapters,
-    string? ThumbnailUrl, string[] ThumbnailChoices, string[] TeaserUrls, string? VideoLink, YouTubeEventDto[]? YouTube = null);
+    string? ThumbnailUrl, string[] ThumbnailChoices, string? VideoLink, YouTubeEventDto[]? YouTube = null);
 
 /// <summary>
 /// One thing done on YouTube for a movie, newest last: kept beside the movie, so what is on the channel is known after
@@ -97,7 +93,7 @@ public sealed record MovieDto(
     string Id, string Title, string Topic, int Number, string Show, string Structure, string Look,
     MovieClipDto[] Clips, double RuntimeSeconds, string Meta, bool CanUndo, bool CanRedo, string? MusicName,
     int PicturesToMake, bool HasDraftPictures, bool OffSeriesLook, MoviePreviewDto? Preview, MoviePublishDto Publish,
-    MovieTeaserDto[] Teasers, string[] SpendLines, string? RoastVoice = null, bool CrudeRoast = false, string? Mix = null, string? Narrator = null);
+    string[] SpendLines, string? RoastVoice = null, bool CrudeRoast = false, string? Mix = null, string? Narrator = null);
 
 /// <summary>The one long job a user has under way, or the one that just ended.</summary>
 /// <param name="State">"running", "done", "stopped" or "failed".</param>
@@ -149,7 +145,7 @@ public sealed record MoviePrefsDto(decimal MonthlyBudget, bool DraftPictures, st
 
 /// <param name="Replace">A video on the channel (its link or id) that this upload replaces: it is deleted once the new one is up.</param>
 /// <param name="DeleteOnly">Upload nothing: only delete <paramref name="Replace"/> from the channel.</param>
-public sealed record MovieUploadRequest(string Title, string Description, string Tags, string Privacy, DateTimeOffset? PublishAt, bool Shorts,
+public sealed record MovieUploadRequest(string Title, string Description, string Tags, string Privacy, DateTimeOffset? PublishAt,
     string? Replace = null, bool DeleteOnly = false);
 
 /// <summary>
@@ -175,4 +171,3 @@ public static partial class YouTubeLinks
     private static partial System.Text.RegularExpressions.Regex InLink();
 }
 
-public sealed record MovieTeasersUpdate(MovieTeaserDto[] Teasers);

@@ -1,5 +1,4 @@
 using System.Globalization;
-using PoRedoMedia.Shared.Models;
 using Radzen;
 
 namespace PoRedoMedia.Client.Services;
@@ -36,21 +35,4 @@ public static class MovieDialogs
         }
     }
 
-    /// <summary>
-    /// Shows what the movie's missing pictures would cost (or, with <paramref name="finals"/>, drawing its drafts
-    /// again at full quality), and draws them once that is agreed to.
-    /// </summary>
-    public static async Task GeneratePicturesAsync(DialogService dialogs, MovieStore store, MovieApi api, bool finals)
-    {
-        if (store.Movie is not { } movie) return;
-        var flag = finals ? "true" : "false";
-        if (await api.EstimateAsync(movie.Id, $"pictures/estimate?finals={flag}") is not { } estimate) return;
-        if (estimate.NothingToDo || estimate.Refusal is not null)
-        {
-            store.Say(estimate.NothingToDo ? estimate.Summary : null, estimate.Refusal);
-            return;
-        }
-        if (await ConfirmSpendAsync(dialogs, store, finals ? "Draw the final pictures?" : "Generate pictures?", estimate.Summary, finals ? "Draw them" : "Generate", estimate.Dollars ?? 0))
-            await store.DoAsync($"pictures?finals={flag}", job: true);
-    }
 }

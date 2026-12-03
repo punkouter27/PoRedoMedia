@@ -17,7 +17,8 @@ public sealed class DiagUiTests : UiTestBase
             await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "API", Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
             await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Data", Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
             await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Services" })).ToBeVisibleAsync();
-            await Assertions.Expect(page.GetByText("Storage account")).ToBeVisibleAsync();
+            // The check's own card; the latency chart names it too.
+            await Assertions.Expect(page.Locator(".po-diag__card", new() { HasText = "Storage account" }).First).ToBeVisibleAsync();
             await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Refresh" })).ToBeEnabledAsync();
             // Application Insights is not set up in Test: a neutral "Off" pill, not counted in the banner.
             var insights = page.Locator(".po-diag__card", new() { HasText = "Application Insights" });

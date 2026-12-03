@@ -1,7 +1,5 @@
 using System.Globalization;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
-using OpenTelemetry.Metrics;
-using OpenTelemetry.Trace;
 using Serilog;
 
 namespace PoRedoMedia.Api.Configuration;

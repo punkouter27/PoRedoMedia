@@ -284,7 +284,7 @@
     {
         var items = new List<ContextMenuItem> { new() { Text = "Open", Value = "open", Icon = "open_in_full" } };
         if (item.Kind != MediaKind.Audio)
-            items.Add(new() { Text = "Use as source", Value = "source", Icon = "play_arrow" });
+            items.Add(new() { Text = SourceLink.Label(item), Value = "source", Icon = SourceLink.Icon(item) });
         if (item.Kind == MediaKind.Image)
             items.Add(new() { Text = "Copy picture", Value = "copy", Icon = "content_copy" });
         items.Add(new() { Text = "Download", Value = "download", Icon = "download" });
@@ -303,7 +303,7 @@
                 await SetAsync(selected: item.Id);
                 break;
             case "source":
-                Navigation.NavigateTo($"?source={item.Id}");
+                Navigation.NavigateTo(SourceLink.For(item));
                 break;
             case "copy":
                 if (!await JS.InvokeAsync<bool>("poMedia.copyImage", item.Url))
@@ -387,7 +387,7 @@
                     await SetAsync(clearSelected: true);
                 break;
             case "Enter" when Selected is { Kind: not MediaKind.Audio } source:
-                Navigation.NavigateTo($"?source={source.Id}");
+                Navigation.NavigateTo(SourceLink.For(source));
                 break;
             case "Delete" when panel is not null:
                 await panel.DeleteAsync();

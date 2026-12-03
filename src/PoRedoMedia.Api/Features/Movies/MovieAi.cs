@@ -220,13 +220,13 @@ public static class MovieAi
 /// listened back to for when each word is said; where that cannot be done, or it hears other words than were
 /// written, the words are spread across the recording by their length.
 /// </summary>
-public sealed class SpeechNarrator(IHttpClientFactory http, FfmpegRunner ffmpeg, string endpoint, string key, string deployment, string voice, Hear? hear, decimal? ratePerMillion) : INarrator
+public sealed class SpeechNarrator(IHttpClientFactory http, FFmpegRunner ffmpeg, string endpoint, string key, string deployment, string voice, Hear? hear, decimal? ratePerMillion) : INarrator
 {
     /// <summary>The API version that serves <c>audio/speech</c> with <c>instructions</c>.</summary>
     private const string ApiVersion = "2025-03-01-preview";
 
     /// <summary>
-    /// The voice and delivery of each narrator style (<see cref="NarratorChoice.Styles"/>); the usual one is the configured
+    /// The voice and delivery of each narrator style (<c>NarratorChoice.Styles</c>); the usual one is the configured
     /// voice. The pace is set apart, by the rate.
     /// </summary>
     internal (string Voice, string Delivery) Speaker(string? style) => NarratorVoices.For(style, voice);

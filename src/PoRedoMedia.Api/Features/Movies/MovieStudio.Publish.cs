@@ -4,7 +4,6 @@ using PoRedoMedia.Movie.Library;
 using PoRedoMedia.Movie.Pictures;
 using PoRedoMedia.Movie.Render;
 using PoRedoMedia.Movie.Script;
-using PoRedoMedia.Shared.Enums;
 using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.Api.Features.Movies;
@@ -164,24 +163,13 @@ public sealed partial class MovieStudio
         return Edit(open, e => EpisodeEditor.SetMusic(e, copy));
     }
 
-    /// <summary>A quick, small version of the whole movie to watch, with no captions burned in: they are drawn live over it.</summary>
-    public string? BuildPreview(OpenMovie open)
-    {
-        if (!engine.FfmpegAvailable) return "FFmpeg is needed to build the preview, and it was not found on this server.";
-        return Start("Building the preview", open.Id, open.Folder, async (job, ct) =>
-        {
-            open.Preview = null;
-            open.Preview = await engine.Builder.PreviewAsync(WithMemes(open), open.Folder, BrandOf(open), Rendering(job), ct);
-        }, "Preview ready.", "preview");
-    }
-
     /// <summary>
     /// One clip on its own, small and with its sound: as Meme-ify made it, once it has been through. Its voice is recorded
     /// first when it has not been.
     /// </summary>
     public async Task<(string? Url, string? Error)> ClipPreviewAsync(OpenMovie open, Guid clipId, CancellationToken ct)
     {
-        if (!engine.FfmpegAvailable) return (null, "FFmpeg is needed to play a clip, and it was not found on this server.");
+        if (!engine.FFmpegAvailable) return (null, "FFmpeg is needed to play a clip, and it was not found on this server.");
         if (IsWorking) return (null, "Wait for the job under way to finish, then press play again.");
         var episode = WithMemes(open);
         var index = episode.Clips.ToList().FindIndex(c => c.Id == clipId);
@@ -202,7 +190,7 @@ public sealed partial class MovieStudio
     /// <summary>Renders the finished video, with its chapter list, subtitles, thumbnail and upload notes beside it.</summary>
     public async Task<string?> RenderAsync(OpenMovie open, string? preset)
     {
-        if (!engine.FfmpegAvailable) return "FFmpeg is needed to render the video, and it was not found on this server.";
+        if (!engine.FFmpegAvailable) return "FFmpeg is needed to render the video, and it was not found on this server.";
         var size = Preset(preset);
         return await StartRenderAsync($"Rendering the finished video ({size.Height}p, {size.Fps} fps)", open.Id, open.Folder, (job, ct) => RenderMasterAsync(job, open, size, ct), "video");
     }
@@ -272,7 +260,7 @@ public sealed partial class MovieStudio
     /// <summary>A few thumbnails to choose between, made from the movie's own pictures. Free.</summary>
     public string? MakeThumbnails(OpenMovie open)
     {
-        if (!engine.FfmpegAvailable) return "FFmpeg is needed to make thumbnails, and it was not found on this server.";
+        if (!engine.FFmpegAvailable) return "FFmpeg is needed to make thumbnails, and it was not found on this server.";
         return Start("Making thumbnails", open.Id, open.Folder, async (_, ct) =>
             open.ThumbnailChoices = await engine.Builder.ThumbnailsAsync(open.Episode, BrandOf(open), ct), "Click the thumbnail you like best to use it.");
     }
@@ -284,7 +272,7 @@ public sealed partial class MovieStudio
     /// </summary>
     public string? MakePackage(OpenMovie open)
     {
-        if (!engine.FfmpegAvailable) return "FFmpeg is needed to make the download, and it was not found on this server.";
+        if (!engine.FFmpegAvailable) return "FFmpeg is needed to make the download, and it was not found on this server.";
         if (EpisodeBuilder.LatestMaster(open.Folder) is not { } master) return "Render the finished video first.";
         var info = PackageInfoOf(open);
         return Start("Packing for YouTube and TikTok", open.Id, open.Folder, async (job, ct) =>
@@ -313,84 +301,6 @@ public sealed partial class MovieStudio
         return null;
     }
 
-    // ---- Teasers ----
-
-    private static Teaser ToTeaser(MovieTeaserDto dto, Episode episode) => new(dto.Hook,
-        [.. dto.Moments.Where(m => m.Clip >= 1 && m.Clip <= episode.Clips.Count)
-            .Select(m => new TeaserMoment(episode.Clips[m.Clip - 1].Id, TimeSpan.FromSeconds(double.IsFinite(m.Start) ? Math.Max(0, m.Start) : 0), TimeSpan.FromSeconds(m.Length)))],
-        dto.Fill);
-
-    private static MovieTeaserDto ToDto(Teaser teaser, Episode episode, bool keep = true) => new(teaser.Hook, keep, teaser.Fill,
-        [.. teaser.Moments.Select(m => new MovieTeaserMomentDto(episode.Clips.ToList().FindIndex(c => c.Id == m.ClipId) + 1, m.Start.TotalSeconds, m.Length.TotalSeconds))]);
-
-    /// <summary>Three ten-second upright cuts of the movie, each a hook over one to three moments.</summary>
-    public string? SuggestTeasers(OpenMovie open)
-    {
-        if (!engine.FfmpegAvailable) return "FFmpeg is needed to cut teasers, and it was not found on this server.";
-        return Start("Suggesting teasers", open.Id, open.Folder, async (job, ct) =>
-        {
-            var episode = WithMemes(open);
-            var lengths = await engine.Builder.ClipLengthsAsync(episode, open.Folder, ct);
-            if (lengths.Values.Sum(l => l.TotalSeconds) < Teasers.Target.TotalSeconds)
-                throw new InvalidOperationException("The movie runs under ten seconds, so there is nothing to cut a teaser from.");
-            Report(job, "Choosing the moments", 0.5);
-            var teasers = await Writer.SuggestTeasersAsync(episode, lengths, ct);
-            open.Teasers = [.. teasers.Select(t => ToDto(t, episode))];
-            job.Message = teasers.Count > 0
-                ? $"{Count(teasers.Count, "teaser")} suggested. Change a hook, untick any you do not want, then render."
-                : "No teaser could be cut from this movie.";
-        });
-    }
-
-    /// <summary>One teaser as it stands, small and quick, to watch before rendering it. Free.</summary>
-    public async Task<(string? Url, string? Error)> TeaserDraftAsync(OpenMovie open, int index, CancellationToken ct)
-    {
-        if (index < 0 || index >= open.Teasers.Count) return (null, "That teaser is no longer there.");
-        if (IsWorking) return (null, "Wait for the job under way to finish, then press play again.");
-        try
-        {
-            var episode = WithMemes(open);
-            var lengths = await engine.Builder.ClipLengthsAsync(episode, open.Folder, ct);
-            if (Teasers.Fit([ToTeaser(open.Teasers[index], episode)], lengths) is not [var teaser])
-                return (null, "This teaser does not fit in ten seconds of its clips. Move a moment to a longer clip.");
-            return (Temp(await engine.Builder.TeaserDraftAsync(episode, open.Folder, teaser, BrandOf(open), ct)), null);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            return (null, Plain(e));
-        }
-    }
-
-    /// <summary>Builds each kept teaser as a 1080 by 1920 video, from the clips already made. Nothing new is paid for.</summary>
-    public string? RenderTeasers(OpenMovie open)
-    {
-        var kept = open.Teasers.Where(t => t.Keep).ToList();
-        if (kept.Count == 0) return "Tick at least one teaser to keep.";
-        if (!engine.FfmpegAvailable) return "FFmpeg is needed to render teasers, and it was not found on this server.";
-        return Start("Rendering the teasers", open.Id, open.Folder, async (job, ct) =>
-        {
-            var episode = WithMemes(open);
-            var lengths = await engine.Builder.ClipLengthsAsync(episode, open.Folder, ct);
-            var teasers = Teasers.Fit(kept.Select(t => ToTeaser(t, episode)), lengths);
-            if (teasers.Count == 0)
-                throw new InvalidOperationException("None of the teasers kept fits in ten seconds of its clips. Move a moment to a longer clip, or suggest them again.");
-            var folder = await engine.Builder.ExportTeasersAsync(episode, open.Folder, teasers, BrandOf(open), Rendering(job), ct);
-            JsonFile.Save(Path.Combine(folder, "hooks.json"), teasers.Select(t => t.Hook).ToList());
-            job.Message = $"Rendered {Count(teasers.Count, "teaser")}."
-                + (teasers.Count < kept.Count ? $" {Count(kept.Count - teasers.Count, "teaser")} did not fit in ten seconds and was left out." : "");
-        });
-    }
-
-    private static List<string> TeaserFiles(string folder)
-    {
-        var teasers = Path.Combine(folder, "export", "teasers");
-        if (!Directory.Exists(teasers)) return [];
-        var files = Directory.GetFiles(teasers, "*.mp4").Order(StringComparer.OrdinalIgnoreCase).ToList();
-        var hooks = JsonFile.Load<List<string>>(Path.Combine(teasers, "hooks.json"), []);
-        // An earlier render may have left more files than the last one made: only the last one's count.
-        return hooks.Count == 0 ? files : [.. files.Where(f => Enumerable.Range(1, hooks.Count).Any(n => f.EndsWith($"-teaser-{n}.mp4", StringComparison.OrdinalIgnoreCase)))];
-    }
-
     // ---- Publishing ----
 
     private sealed record PendingUpload(string MovieId, MovieUploadRequest Request, string Verifier, string Redirect);
@@ -410,8 +320,8 @@ public sealed partial class MovieStudio
         if (!string.IsNullOrWhiteSpace(request.Replace) && replace is null)
             return (null, "That is not a link to a YouTube video.");
         if (request.DeleteOnly && replace is null) return (null, "Paste the link of the video to delete.");
-        if (!request.DeleteOnly && (request.Shorts ? TeaserFiles(open.Folder).Count == 0 : EpisodeBuilder.LatestMaster(open.Folder) is null))
-            return (null, request.Shorts ? "There are no rendered teasers to upload. Suggest teasers, then render them." : "Render the finished video first.");
+        if (!request.DeleteOnly && EpisodeBuilder.LatestMaster(open.Folder) is null)
+            return (null, "Render the finished video first.");
         var (verifier, challenge) = YouTube.NewProof();
         var state = YouTube.NewState();
         _signIns.Clear(); // one sign-in at a time: starting another forgets the last
@@ -449,7 +359,7 @@ public sealed partial class MovieStudio
             });
             return refused ?? "Signed in. The video is being deleted; you can close this tab and go back to PoRedoMedia.";
         }
-        var problem = Start(pending.Request.Shorts ? "Uploading the teasers to YouTube" : replace is null ? "Uploading to YouTube" : "Replacing the video on YouTube", open.Id, open.Folder, async (job, ct) =>
+        var problem = Start(replace is null ? "Uploading to YouTube" : "Replacing the video on YouTube", open.Id, open.Folder, async (job, ct) =>
         {
             Report(job, "Signing in to Google", 0.01);
             var token = await youTube.TokenAsync(code, pending.Redirect, pending.Verifier, ct);
@@ -464,73 +374,56 @@ public sealed partial class MovieStudio
                 Category = show == Show.Robot ? "28" : "22",
             };
 
-            if (!pending.Request.Shorts)
+            var video = EpisodeBuilder.LatestMaster(open.Folder) ?? throw new InvalidOperationException("The finished video is not in the export folder any more. Render it again.");
+            var title = pending.Request.Title.Trim() is { Length: > 0 } typed ? typed : open.Episode.Title;
+            var size = new FileInfo(video).Length / (1024.0 * 1024);
+            string id;
+            try
             {
-                var video = EpisodeBuilder.LatestMaster(open.Folder) ?? throw new InvalidOperationException("The finished video is not in the export folder any more. Render it again.");
-                var title = pending.Request.Title.Trim() is { Length: > 0 } typed ? typed : open.Episode.Title;
-                var size = new FileInfo(video).Length / (1024.0 * 1024);
-                string id;
+                id = await youTube.UploadAsync(token, video, Details(title, pending.Request.Description),
+                    new Sink<double>(p => Report(job, FormattableString.Invariant($"Sending the video to YouTube: {p * size:0} of {size:0} MB"), 0.02 + 0.93 * p)), ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                Logged(open, new YouTubeEventDto("failed", "", title, seen, DateTimeOffset.Now, Problem: $"Not uploaded: {Plain(e)}"));
+                throw;
+            }
+            open.VideoLink = YouTubeLinks.Watch(id);
+            Report(job, "Uploaded. Setting the thumbnail", 0.95);
+            var problems = new List<string>();
+            var thumbnail = Path.Combine(open.Folder, "export", EpisodeBuilder.ThumbnailName);
+            if (File.Exists(thumbnail))
                 try
                 {
-                    id = await youTube.UploadAsync(token, video, Details(title, pending.Request.Description),
-                        new Sink<double>(p => Report(job, FormattableString.Invariant($"Sending the video to YouTube: {p * size:0} of {size:0} MB"), 0.02 + 0.93 * p)), ct);
+                    await youTube.SetThumbnailAsync(token, id, thumbnail, ct);
                 }
-                catch (Exception e) when (e is not OperationCanceledException)
+                catch (InvalidOperationException e)
                 {
-                    Logged(open, new YouTubeEventDto("failed", "", title, seen, DateTimeOffset.Now, Problem: $"Not uploaded: {Plain(e)}"));
-                    throw;
+                    problems.Add($"The video is up, but its thumbnail was not set. {e.Message}");
                 }
-                open.VideoLink = YouTubeLinks.Watch(id);
-                Report(job, "Uploaded. Setting the thumbnail", 0.95);
-                var problems = new List<string>();
-                var thumbnail = Path.Combine(open.Folder, "export", EpisodeBuilder.ThumbnailName);
-                if (File.Exists(thumbnail))
-                    try
-                    {
-                        await youTube.SetThumbnailAsync(token, id, thumbnail, ct);
-                    }
-                    catch (InvalidOperationException e)
-                    {
-                        problems.Add($"The video is up, but its thumbnail was not set. {e.Message}");
-                    }
-                // The old video goes only once the new one is safely up: an upload that fails leaves the channel as it was.
-                var replaced = "";
-                string? oldLink = null;
-                if (replace is { } old && old != id)
-                {
-                    oldLink = YouTubeLinks.Watch(old);
-                    Report(job, $"Deleting the video it replaces: {oldLink}", 0.97);
-                    try
-                    {
-                        await youTube.DeleteAsync(token, old, ct);
-                        Forget(open, old);
-                        Logged(open, new YouTubeEventDto("deleted", oldLink, TitleOf(open, oldLink), "", DateTimeOffset.Now, Problem: $"Replaced by {open.VideoLink}"));
-                        replaced = $" It replaced {oldLink}, which is deleted.";
-                    }
-                    catch (InvalidOperationException e)
-                    {
-                        problems.Add($"The new video is up, but {oldLink} was not deleted: {e.Message} Delete it in YouTube Studio.");
-                        oldLink = null;
-                    }
-                }
-                Logged(open, new YouTubeEventDto("uploaded", open.VideoLink, title, seen, DateTimeOffset.Now, oldLink, problems.Count > 0 ? string.Join(' ', problems) : null));
-                if (problems.Count > 0) job.Error = string.Join(' ', problems);
-                job.Message = $"Uploaded “{title}” at {DateTimeOffset.Now:HH:mm}, {seen}: {open.VideoLink}.{replaced} YouTube may take a few minutes to finish processing it.";
-                return;
-            }
-
-            var files = TeaserFiles(open.Folder);
-            var hooks = JsonFile.Load<List<string>>(Path.Combine(open.Folder, "export", "teasers", "hooks.json"), []);
-            var links = new List<string>();
-            foreach (var (file, i) in files.Select((f, i) => (f, i)))
+            // The old video goes only once the new one is safely up: an upload that fails leaves the channel as it was.
+            var replaced = "";
+            string? oldLink = null;
+            if (replace is { } old && old != id)
             {
-                var hook = i < hooks.Count ? hooks[i] : open.Episode.Title;
-                var id = await youTube.UploadAsync(token, file, Details($"{hook} #Shorts", $"{open.Episode.Title}\n\nThe whole video is on the channel.\n\n#Shorts"),
-                    new Sink<double>(p => Report(job, $"Sending teaser {i + 1} of {files.Count}", (i + p) / files.Count)), ct);
-                links.Add($"https://youtube.com/shorts/{id}");
+                oldLink = YouTubeLinks.Watch(old);
+                Report(job, $"Deleting the video it replaces: {oldLink}", 0.97);
+                try
+                {
+                    await youTube.DeleteAsync(token, old, ct);
+                    Forget(open, old);
+                    Logged(open, new YouTubeEventDto("deleted", oldLink, TitleOf(open, oldLink), "", DateTimeOffset.Now, Problem: $"Replaced by {open.VideoLink}"));
+                    replaced = $" It replaced {oldLink}, which is deleted.";
+                }
+                catch (InvalidOperationException e)
+                {
+                    problems.Add($"The new video is up, but {oldLink} was not deleted: {e.Message} Delete it in YouTube Studio.");
+                    oldLink = null;
+                }
             }
-            open.VideoLink = string.Join('\n', links);
-            job.Message = $"Uploaded {Count(links.Count, "Short")}, {seen}.";
+            Logged(open, new YouTubeEventDto("uploaded", open.VideoLink, title, seen, DateTimeOffset.Now, oldLink, problems.Count > 0 ? string.Join(' ', problems) : null));
+            if (problems.Count > 0) job.Error = string.Join(' ', problems);
+            job.Message = $"Uploaded “{title}” at {DateTimeOffset.Now:HH:mm}, {seen}: {open.VideoLink}.{replaced} YouTube may take a few minutes to finish processing it.";
         });
         return problem ?? "Signed in. The upload has started; you can close this tab and go back to PoRedoMedia.";
     }
@@ -646,7 +539,7 @@ public sealed partial class MovieStudio
         return new MovieDto(open.Id, episode.Title, episode.Topic, episode.Number, show.ToString(), episode.Structure.ToString(), episode.Look.ToString(),
             clips, runtime, meta, open.History.CanUndo, open.History.CanRedo,
             episode.MusicPath is { } music && File.Exists(music) ? Path.GetFileName(music)["music-".Length..] : null,
-            toMake, episode.Clips.Any(c => c.Draft), OffSeriesLook(open), preview, PublishOf(open), [.. open.Teasers], spendLines,
+            toMake, episode.Clips.Any(c => c.Draft), OffSeriesLook(open), preview, PublishOf(open), spendLines,
             episode.RoastVoice, episode.CrudeRoast, MixOf(episode).Encode(), episode.Clips.Select(c => c.Narrator).FirstOrDefault(n => n is not null));
     }
 
@@ -664,6 +557,6 @@ public sealed partial class MovieStudio
         var size = master is null ? null : string.Create(CultureInfo.InvariantCulture, $"{new FileInfo(master).Length / 1_048_576.0:0.0} MB");
         var youTube = YouTubeLog(open);
         return new MoviePublishDto(Link(open, master), master is null ? null : Path.GetFileName(master), size, title, description, string.Join(", ", notes?.Tags ?? []), chapters,
-            Link(open, thumbnail), [.. open.ThumbnailChoices.Where(File.Exists).Select(Temp)], [.. TeaserFiles(open.Folder).Select(f => Link(open, f)!)], open.VideoLink ?? LiveVideo(youTube), [.. youTube]);
+            Link(open, thumbnail), [.. open.ThumbnailChoices.Where(File.Exists).Select(Temp)], open.VideoLink ?? LiveVideo(youTube), [.. youTube]);
     }
 }

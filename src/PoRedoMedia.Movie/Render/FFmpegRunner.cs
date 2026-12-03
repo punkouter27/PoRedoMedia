@@ -1,13 +1,12 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Text.RegularExpressions;
 
 namespace PoRedoMedia.Movie.Render;
 
-public sealed class FfmpegException(string message) : Exception(message);
+public sealed class FFmpegException(string message) : Exception(message);
 
 /// <summary>The only place that starts FFmpeg processes.</summary>
-public sealed partial class FfmpegRunner(string ffmpegPath)
+public sealed class FFmpegRunner(string ffmpegPath)
 {
     private const int LogLinesKept = 20;
 
@@ -43,35 +42,24 @@ public sealed partial class FfmpegRunner(string ffmpegPath)
                     progress.Report(Math.Clamp(microseconds / 1e6 / total.Value.TotalSeconds, 0, 1));
             }, ct, feed: feed);
         if (exitCode != 0)
-            throw new FfmpegException($"FFmpeg stopped with an error.{Environment.NewLine}{log}");
+            throw new FFmpegException($"FFmpeg stopped with an error.{Environment.NewLine}{log}");
     }
 
     public async Task<string> ProbeAsync(IReadOnlyList<string> args, CancellationToken ct)
     {
         var ffprobe = Path.Combine(Path.GetDirectoryName(ffmpegPath)!, Exe("ffprobe"));
         var (exitCode, output, log) = await StartAsync(ffprobe, ["-protocol_whitelist", "file", .. args], Environment.CurrentDirectory, null, ct);
-        return exitCode == 0 ? output : throw new FfmpegException($"The file could not be read.{Environment.NewLine}{log}");
+        return exitCode == 0 ? output : throw new FFmpegException($"The file could not be read.{Environment.NewLine}{log}");
     }
 
     /// <summary>Length of a video or audio file.</summary>
-    /// <exception cref="FfmpegException">The file is not readable media.</exception>
+    /// <exception cref="FFmpegException">The file is not readable media.</exception>
     public async Task<TimeSpan> ProbeDurationAsync(string path, CancellationToken ct)
     {
         var output = await ProbeAsync(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path], ct);
         return double.TryParse(output.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
             ? TimeSpan.FromSeconds(seconds)
-            : throw new FfmpegException("The file's length could not be read.");
-    }
-
-    /// <summary>Integrated loudness of a file's audio, in LUFS. Only the end-to-end test measures this, so it is not public.</summary>
-    internal async Task<double> MeasureLoudnessAsync(string path, CancellationToken ct)
-    {
-        var (_, _, log) = await StartAsync(
-            ffmpegPath, ["-hide_banner", "-nostdin", "-nostats", .. FilesOnly(["-i", path]), "-af", "ebur128", "-f", "null", "-"],
-            Environment.CurrentDirectory, null, ct, keepLogLines: 40);
-        var match = IntegratedLoudness().Matches(log).LastOrDefault()
-            ?? throw new FfmpegException($"Loudness could not be measured.{Environment.NewLine}{log}");
-        return double.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+            : throw new FFmpegException("The file's length could not be read.");
     }
 
     /// <summary>
@@ -157,9 +145,6 @@ public sealed partial class FfmpegRunner(string ffmpegPath)
             // Already finished, or finishing: there is nothing left to stop.
         }
     }
-
-    [GeneratedRegex(@"I:\s+(-?[\d.]+) LUFS")]
-    private static partial Regex IntegratedLoudness();
 }
 
 /// <summary>Reports on the calling thread; <see cref="Progress{T}"/> would post to a context and reorder values.</summary>

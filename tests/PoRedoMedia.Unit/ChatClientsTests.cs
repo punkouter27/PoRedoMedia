@@ -1,8 +1,8 @@
 using System.ClientModel.Primitives;
 using System.Net;
 using System.Text;
-using OpenAI;
 using Microsoft.Extensions.AI;
+using OpenAI;
 using PoRedoMedia.Api.Common.Ai;
 
 namespace PoRedoMedia.UnitTests;

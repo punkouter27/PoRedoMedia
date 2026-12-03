@@ -1,7 +1,7 @@
 namespace PoRedoMedia.Movie.Render;
 
 // The cover picture YouTube shows for the episode: made here from the episode's own frames, so it costs nothing.
-public static partial class FfmpegArgs
+public static partial class EpisodeFFmpegArgs
 {
     /// <summary>
     /// A 1280 by 720 thumbnail: a frame filled to the edges and given a little more punch, with the episode's title
@@ -61,7 +61,7 @@ public sealed partial class EpisodeBuilder
             // From just before the middle of a film: past any fumbling with the camera at its start.
             var from = video ? TimeSpan.FromTicks(Math.Max(0, (await ffmpeg.ProbeDurationAsync(path!, ct) / 2 - TimeSpan.FromSeconds(3)).Ticks)) : TimeSpan.Zero;
             var output = Path.Combine(work, $"thumbnail-{made.Count + 1}.jpg");
-            await ffmpeg.RunAsync(FfmpegArgs.Thumbnail(path, video, from, "title.txt", label is null ? null : "label.txt", accent, output), work, null, null, ct);
+            await ffmpeg.RunAsync(EpisodeFFmpegArgs.Thumbnail(path, video, from, "title.txt", label is null ? null : "label.txt", accent, output), work, null, null, ct);
             made.Add(output);
         }
         return made;

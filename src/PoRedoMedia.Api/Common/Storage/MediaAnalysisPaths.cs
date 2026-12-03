@@ -12,9 +12,6 @@ public static class MediaAnalysisPaths
     /// <summary>Poster frame for the gallery and the public share page.</summary>
     public static string Thumbnail(Guid mediaId) => $"{Prefix(mediaId)}thumb.jpg";
 
-    /// <summary>Speech transcript (JSON array of <c>TranscriptSegmentDto</c>).</summary>
-    public static string Transcript(Guid mediaId) => $"{Prefix(mediaId)}transcript.json";
-
     public static string FramesPrefix(Guid mediaId) => $"{Prefix(mediaId)}frames/";
 
     public static string Frame(Guid mediaId, int index, string extension) => $"{FramesPrefix(mediaId)}frame_{index:D4}.{extension}";
@@ -25,7 +22,7 @@ public static class MediaAnalysisPaths
     /// <summary>Vision labels computed when the frames were uploaded, in source time.</summary>
     public static string VisionLabels(Guid mediaId) => $"{Prefix(mediaId)}vision-labels.json";
 
-    /// <summary>Transcript of the whole source, in source time (the trimmed copy is <see cref="Transcript"/>).</summary>
+    /// <summary>Transcript of the whole source, in source time.</summary>
     public static string SourceSpeech(Guid mediaId) => $"{Prefix(mediaId)}speech-source.json";
 
     /// <summary>Loudness envelope of the whole source (little-endian float32 RMS, 50 per second).</summary>

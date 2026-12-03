@@ -71,7 +71,7 @@ public sealed partial class EpisodeBuilder
             ? Path.ChangeExtension(audio, $".{Files.TextHash(FormattableString.Invariant($"{VoiceOverMix}|{film}|{new FileInfo(film).Length}|{File.GetLastWriteTimeUtc(film).Ticks}"))[..8]}.under.wav")
             : null;
 
-    /// <summary>Names the voice-over-on-film mix. Change it when <see cref="FfmpegArgs.VoiceOverFilm"/> changes, so clips are mixed again (free).</summary>
+    /// <summary>Names the voice-over-on-film mix. Change it when <see cref="EpisodeFFmpegArgs.VoiceOverFilm"/> changes, so clips are mixed again (free).</summary>
     private const string VoiceOverMix = "mix 2";
 
     // A narrated film keeps its own sound, turned down under the voice. Free: done here, from the recording already
@@ -87,7 +87,7 @@ public sealed partial class EpisodeBuilder
             var scratch = Files.NewScratchFile(".wav");
             try
             {
-                await ffmpeg.RunAsync(FfmpegArgs.VoiceOverFilm(narration.AudioPath, film, scratch), Path.GetDirectoryName(scratch)!, null, null, ct);
+                await ffmpeg.RunAsync(EpisodeFFmpegArgs.VoiceOverFilm(narration.AudioPath, film, scratch), Path.GetDirectoryName(scratch)!, null, null, ct);
                 File.Move(scratch, under, overwrite: true);
             }
             finally
@@ -124,7 +124,7 @@ public sealed partial class EpisodeBuilder
         var length = await ffmpeg.ProbeDurationAsync(film, ct);
         var hasSound = await HasSoundAsync(film, ct);
         Files.EnsureFolderFor(audio);
-        await ffmpeg.RunAsync(FfmpegArgs.FootageSound(hasSound ? film : null, length, audio), Path.GetDirectoryName(audio)!, null, null, ct);
+        await ffmpeg.RunAsync(EpisodeFFmpegArgs.FootageSound(hasSound ? film : null, length, audio), Path.GetDirectoryName(audio)!, null, null, ct);
         return new Narration(audio, WavInfo.Duration(audio), Heard(film, text, length) ?? WordTiming.Spread(text, length));
     }
 
@@ -158,7 +158,7 @@ public sealed partial class EpisodeBuilder
         var speech = Files.NewScratchFile(".wav");
         try
         {
-            await ffmpeg.RunAsync(FfmpegArgs.SpeechSound(film, speech), Path.GetDirectoryName(speech)!, null, null, ct);
+            await ffmpeg.RunAsync(EpisodeFFmpegArgs.SpeechSound(film, speech), Path.GetDirectoryName(speech)!, null, null, ct);
             return await hear(speech, ct);
         }
         finally
@@ -181,7 +181,7 @@ public sealed partial class EpisodeBuilder
             // From the middle of each stretch, so the first is past any fade up and the last before the film ends.
             var at = length * ((i + 0.5) / count);
             var path = Path.Combine(folder, $"{i:00}.jpg");
-            await ffmpeg.RunAsync(FfmpegArgs.Still(film, at, FrameWidth, path), folder, null, null, ct);
+            await ffmpeg.RunAsync(EpisodeFFmpegArgs.Still(film, at, FrameWidth, path), folder, null, null, ct);
             frames.Add(new Frame(at, path));
         }
         return frames;

@@ -33,9 +33,6 @@ public sealed class DtypeChain
     /// <summary>Backend these variants will run on.</summary>
     public LocalDevice Device { get; }
 
-    /// <summary>The variants that survived pruning, in preference order.</summary>
-    public IReadOnlyList<DtypeVariant> Variants => _variants;
-
     /// <summary>The variant to attempt now.</summary>
     /// <exception cref="InvalidOperationException">The chain is exhausted.</exception>
     public DtypeVariant Current => _index < _variants.Count

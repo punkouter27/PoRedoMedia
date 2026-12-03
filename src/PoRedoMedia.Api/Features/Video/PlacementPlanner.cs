@@ -17,7 +17,7 @@ internal sealed record PlacementPlan(
 /// </summary>
 /// <remarks>
 /// Pure: no storage, no AI, no hub. It was 120 lines in the middle of
-/// <see cref="RunEngineCommand"/>'s run method, interleaved with the log calls that described it;
+/// the former engine command's run method, interleaved with the log calls that described it;
 /// the log lines now come back with the plan and the engine sends them.
 /// </remarks>
 internal static class PlacementPlanner

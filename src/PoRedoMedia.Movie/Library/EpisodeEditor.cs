@@ -7,12 +7,6 @@ public static class EpisodeEditor
     /// <summary>Share of words two versions of a line must have in common to count as the same subject without asking the model.</summary>
     private const double SameSubject = 0.85;
 
-    /// <summary>A blank clip for the user to write, shown as a title card until it is given a picture.</summary>
-    public static Clip NewClip() => new(
-        Guid.NewGuid(), "New clip", Tier.B,
-        new Dictionary<Tier, TierScript> { [Tier.B] = new("Write what the host says here.", "A comic panel that illustrates this clip.", "talking to the camera") },
-        new VisualSpec(VisualKind.TitleCard, KindLocked: true), HostVisible: true);
-
     /// <summary>A second copy of a clip, with its pictures; its voice is recorded afresh.</summary>
     public static Clip Copy(Clip clip) => clip with { Id = Guid.NewGuid(), Title = clip.Title + " copy" };
 
@@ -57,20 +51,6 @@ public static class EpisodeEditor
             throw new ArgumentException("The new order must list every clip exactly once.", nameof(order));
         return episode with { Clips = [.. order.Select(id => byId[id])] };
     }
-
-    /// <exception cref="ArgumentException">The clip has not been written at that depth yet; add it with <see cref="AddTier"/> first.</exception>
-    public static Episode SetTier(Episode episode, Guid clipId, Tier tier) =>
-        Update(episode, clipId, clip => clip.ActiveTier == tier
-            ? clip
-            : !clip.Scripts.ContainsKey(tier)
-            ? throw new ArgumentException($"This clip has not been written at depth {tier} yet.", nameof(tier))
-            : clip with { ActiveTier = tier, Visual = clip.Visual with { Stale = clip.Visual.Stale || HasGeneratedMedia(clip) } });
-
-    /// <summary>Gives a clip a depth it did not have. A depth already written is kept, so a slow reply cannot undo edits made to it.</summary>
-    public static Episode AddTier(Episode episode, Guid clipId, Tier tier, TierScript script) =>
-        Update(episode, clipId, clip => clip.Scripts.ContainsKey(tier)
-            ? clip
-            : clip with { Scripts = new Dictionary<Tier, TierScript>(clip.Scripts) { [tier] = script } });
 
     public static Episode SetHostVisible(Episode episode, Guid clipId, bool visible) =>
         Update(episode, clipId, clip => clip with { HostVisible = visible });
@@ -123,8 +103,6 @@ public static class EpisodeEditor
             Visual = new VisualSpec(VisualKind.UserVideo, KindLocked: true, UserVideoPath: videoPath),
         });
 
-    public static Episode RemoveVideo(Episode episode, Guid clipId) => Update(episode, clipId, WithoutVideo);
-
     /// <summary>The clip as a title card narrated at normal pace: nothing of its film is left, its own sound and robot's view included.</summary>
     internal static Clip WithoutVideo(Clip clip) =>
         Narratable(clip with { NarrationRate = 1.0, OwnSound = false, RobotView = false, Visual = new VisualSpec(VisualKind.TitleCard) });
@@ -134,16 +112,6 @@ public static class EpisodeEditor
     /// is given its title until the user writes some.
     /// </summary>
     internal static Clip Narratable(Clip clip) => clip.OwnSound || clip.Active.Dialogue.Trim().Length > 0 ? clip : WithDialogue(clip, clip.Title);
-
-    /// <summary>
-    /// Plays the clip's film with its own sound, or narrates over it again. Only a clip with a film has a sound of its
-    /// own. Its words stay either way: over its own sound they are its captions. Narrating again needs the words
-    /// fitted to the film, which is the caller's to do (<see cref="AttachVideo"/> with the fitted words).
-    /// </summary>
-    public static Episode SetOwnSound(Episode episode, Guid clipId, bool ownSound) =>
-        episode.Clips.FirstOrDefault(c => c.Id == clipId) is { Visual.UserVideoPath: not null } clip && clip.OwnSound != ownSound
-            ? Update(episode, clipId, c => c with { OwnSound = ownSound, NarrationRate = 1.0 })
-            : episode;
 
     /// <summary>Shows the clip's film through the robot's eyes, or as it was filmed. Only a clip with a film has one to show.</summary>
     public static Episode SetRobotView(Episode episode, Guid clipId, bool on) =>
@@ -167,34 +135,6 @@ public static class EpisodeEditor
             : current.Visual.EarlierTakes;
         return Update(episode, requested.Id, c => c with { Visual = c.Visual with { MediaPaths = paths, Stale = !stillDescribesIt, Take = requested.Visual.Take, EarlierTakes = earlier }, Draft = draft });
     }
-
-    /// <summary>The clip with its active depth's picture described as <paramref name="prompt"/>.</summary>
-    public static Clip WithVisualPrompt(Clip clip, string prompt) => clip with
-    {
-        Scripts = clip.Scripts.ToDictionary(s => s.Key, s => s.Key == clip.ActiveTier ? s.Value with { VisualPrompt = prompt } : s.Value),
-    };
-
-    /// <summary>
-    /// Puts in a clip's place the clip that was drawn instead of it, with its files, when the picture asked for
-    /// could not be made as described. Only when the clip is still as it was when its picture was asked for: any
-    /// change made to it meanwhile wins, and what was drawn is dropped.
-    /// </summary>
-    public static Episode ApplySubstitute(Episode episode, Clip requested, Clip drawn, IReadOnlyList<string> paths, bool draft = false)
-    {
-        var current = episode.Clips.FirstOrDefault(c => c.Id == requested.Id);
-        if (current is null || current.Active != requested.Active || current.Visual.Kind != requested.Visual.Kind || current.Visual.UserVideoPath is not null)
-            return episode;
-        // The words, depths and place in the episode are the clip's own; the description, picture type and files are what was drawn.
-        return Update(episode, requested.Id, c => WithVisualPrompt(c, drawn.Active.VisualPrompt) with
-        {
-            Visual = drawn.Visual with { MediaPaths = paths.Count > 0 ? paths : null, EarlierTakes = c.Visual.EarlierTakes },
-            Draft = draft && paths.Count > 0,
-        });
-    }
-
-    /// <summary>The clip as it would be asked for once more: the same words, a fresh attempt at the picture.</summary>
-    public static Clip NextTake(Clip clip) =>
-        clip with { Visual = clip.Visual with { Take = Math.Max(clip.Visual.Take, clip.Visual.EarlierTakes?.Count ?? 0) + 1 } };
 
     /// <summary>Goes back to an earlier take: it and what the clip shows now change places. Nothing is made or paid for.</summary>
     public static Episode UseEarlierTake(Episode episode, Guid clipId, int index) =>
@@ -240,17 +180,6 @@ public static class EpisodeEditor
     // cannot undo edits made to the others while it was in progress.
     public static Episode ReplaceClip(Episode episode, Clip clip) =>
         episode.Clips.Any(c => c.Id == clip.Id) ? Update(episode, clip.Id, _ => clip) : episode;
-
-    /// <summary>The user's own choice for one clip; dealing the picture types afresh leaves it alone from then on.</summary>
-    public static Episode SetKind(Episode episode, Guid clipId, VisualKind kind)
-    {
-        if (kind == VisualKind.UserVideo)
-            throw new ArgumentException("Attach a video to make a clip use your own footage.", nameof(kind));
-        return Update(episode, clipId, c => c with
-        {
-            Visual = c.Visual.Kind == kind ? c.Visual with { KindLocked = true } : new VisualSpec(kind, KindLocked: true),
-        });
-    }
 
     /// <summary>The clip with its active tier saying <paramref name="dialogue"/>; the other tiers are untouched.</summary>
     public static Clip WithDialogue(Clip clip, string dialogue) => clip with

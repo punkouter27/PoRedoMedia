@@ -34,7 +34,7 @@ public sealed partial class MovieStudio
             var highlight = clip.Highlight ?? length.TotalSeconds / 2;
             var key = Files.TextHash(FormattableString.Invariant($"{film}|{new FileInfo(film).Length}|{File.GetLastWriteTimeUtc(film).Ticks}|{highlight:0.###}"))[..16];
             var folder = Path.Combine(open.Folder, "showtime");
-            var replay = await engine.Builder.MomentAsync(film, FfmpegArgs.MomentStart(highlight, ReplayLength, length), ReplayLength, ReplayLabel, FfmpegArgs.ReplaySlowdown,
+            var replay = await engine.Builder.MomentAsync(film, EpisodeFFmpegArgs.MomentStart(highlight, ReplayLength, length), ReplayLength, ReplayLabel, EpisodeFFmpegArgs.ReplaySlowdown,
                 Path.Combine(folder, $"{key}-replay.mp4"), ct);
             // The replay follows the clip it replays, in its beat, so the chapters run on through it.
             // A scene of its own, so it is whipped into and out of.

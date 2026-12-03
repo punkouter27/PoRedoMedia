@@ -1,6 +1,6 @@
-using OpenAI.Chat;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using OpenAI.Chat;
 
 namespace PoRedoMedia.Api.Features.Video;
 

@@ -129,17 +129,7 @@ public sealed class MovieApi(HttpClient http)
 
     public Task<MovieReply> EditAsync(string id, MovieEdit edit) => PostAsync($"api/movies/{id}/edits", edit, WireJson.Default.MovieEdit);
 
-    public Task<MovieReply> DialogueAsync(string id, Guid clip, string words) =>
-        PostAsync($"api/movies/{id}/clips/{clip}/dialogue", new MovieEdit("dialogue", Text: words), WireJson.Default.MovieEdit);
-
     public Task<MovieReply> UploadAsync(string id, MovieUploadRequest request) => PostAsync($"api/movies/{id}/youtube", request, WireJson.Default.MovieUploadRequest);
-
-    public async Task<MovieReply> MusicAsync(string id, IBrowserFile file)
-    {
-        using var content = new StreamContent(file.OpenReadStream(MaxSound));
-        using var response = await http.PostAsync($"api/movies/{id}/music?name={Uri.EscapeDataString(file.Name)}", content);
-        return await ReplyAsync(response);
-    }
 
     public Task<MovieEstimateDto?> EstimateAsync(string id, string what) => http.GetFromJsonAsync($"api/movies/{id}/{what}", WireJson.Default.MovieEstimateDto);
 

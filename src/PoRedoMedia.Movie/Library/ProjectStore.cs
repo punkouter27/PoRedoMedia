@@ -10,9 +10,6 @@ public sealed record EpisodeSummary(string Folder, string Title, string? Thumbna
 {
     public string Details => Clips == 0 ? "Damaged · open to restore" : $"{BeatPlan.Label(Show)} · {(Clips == 1 ? "1 clip" : $"{Clips} clips")} · {Runtime:m\\:ss}";
 
-    /// <summary>The full title and when it was last saved, for a tooltip; the list itself has room for neither.</summary>
-    public string Tip => $"{Title}\nSaved {Saved:d MMM yyyy, HH:mm}";
-
     public override string ToString() => Title; // what a screen reader calls the item
 }
 
@@ -165,16 +162,6 @@ public static class ProjectStore
     public static int NextNumber(IEnumerable<EpisodeSummary> library, Show show = Show.Robot) =>
         library.Where(s => s.Show == show).Select(s => s.Number).DefaultIfEmpty(0).Max() + 1;
 
-    private const string SnippetsFile = "grounding.json";
-
-    /// <summary>Keeps the passages a script was written from beside the episode, so they can be shown and checked against later.</summary>
-    public static void SaveSnippets(IReadOnlyList<GroundingSnippet> snippets, string folder) =>
-        File.WriteAllText(Path.Combine(folder, SnippetsFile), Json.Write(snippets, JsonOptions));
-
-    /// <summary>The saved passages with web links only; none when the file is absent or unreadable.</summary>
-    public static IReadOnlyList<GroundingSnippet> LoadSnippets(string folder) =>
-        [.. JsonFile.Load<List<GroundingSnippet>>(Path.Combine(folder, SnippetsFile), [], JsonOptions)
-            .Where(s => s is { Repo: not null, Path: not null, Text: not null } && Files.IsWebLink(s.Url ?? ""))];
 
     /// <summary>
     /// Copies an episode to a new folder beside it, without its finished videos or its spending, and returns that folder.

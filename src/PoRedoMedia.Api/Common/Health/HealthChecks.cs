@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using PoRedoMedia.Api.Configuration;
 using PoRedoMedia.Api.Features.Movies;
 
 namespace PoRedoMedia.Api.Common.Health;
@@ -46,7 +45,7 @@ public static class HealthChecks
             .AddCheck("server", () => HealthCheckResult.Healthy("Answering."), timeout: quick)
             .AddCheck<StorageHealthCheck>("storage", HealthStatus.Unhealthy, timeout: quick)
             .AddCheck<MovieFilesHealthCheck>("movie-files", HealthStatus.Degraded, timeout: quick)
-            .AddCheck<FfmpegHealthCheck>("ffmpeg", HealthStatus.Degraded, timeout: quick)
+            .AddCheck<FFmpegHealthCheck>("ffmpeg", HealthStatus.Degraded, timeout: quick)
             .AddCheck<GoogleAiHealthCheck>("google-ai", HealthStatus.Degraded, timeout: quick)
             .AddTypeActivatedCheck<AzureAiResourceHealthCheck>("azure-openai", HealthStatus.Degraded, [], quick, args: [ConfigKeys.OpenAiEndpoint, ConfigKeys.OpenAiKey])
             .AddTypeActivatedCheck<AzureAiResourceHealthCheck>("ai-foundry", HealthStatus.Degraded, [], quick, args: [ConfigKeys.AiFoundryEndpoint, ConfigKeys.AiFoundryKey])
@@ -106,7 +105,7 @@ public sealed class MovieFilesHealthCheck(MovieEngine engine) : IHealthCheck
 }
 
 /// <summary>ffmpeg starts and says its version (the bundled copy, the configured one, or PATH).</summary>
-public sealed class FfmpegHealthCheck(FFmpegProcess ffmpeg) : IHealthCheck
+public sealed class FFmpegHealthCheck(FFmpegProcess ffmpeg) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
         await ffmpeg.StartsAsync(cancellationToken)

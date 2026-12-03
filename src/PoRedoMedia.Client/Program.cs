@@ -1,9 +1,8 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
+using PoRedoMedia.Client.Services;
 using PoRedoMedia.Client.Services.Http;
 using PoRedoMedia.Client.Services.LocalAi;
-using PoRedoMedia.Client.Services;
-using PoRedoMedia.Shared.Models;
 using PoRedoMedia.Shared.Validation;
 using Radzen;
 
@@ -35,8 +34,7 @@ builder.Services.AddScoped<UiStore>();
 builder.Services.AddScoped<Shortcuts>();
 builder.Services.AddScoped<AppSettings>();
 builder.Services.AddScoped<LocalAiService>();
-builder.Services.AddScoped<MarkovTastePredictor>();
-builder.Services.AddScoped<BehavioralTasteModel>();
+builder.Services.AddScoped<TasteService>();
 builder.Services.AddScoped<MovieApi>();
 builder.Services.AddScoped<MovieStore>();
 builder.Services.AddScoped<ComicApi>();

@@ -86,8 +86,8 @@ public sealed class FormValidatorTests
     {
         var rules = new MovieUploadRequestValidator();
 
-        Assert.True(rules.Validate(new MovieUploadRequest("Treehouse Day", "", "", "Private", null, false)).IsValid);
-        var wrong = rules.Validate(new MovieUploadRequest(" ", "", "", "Everyone", DateTimeOffset.UtcNow.AddDays(-1), false));
+        Assert.True(rules.Validate(new MovieUploadRequest("Treehouse Day", "", "", "Private", null)).IsValid);
+        var wrong = rules.Validate(new MovieUploadRequest(" ", "", "", "Everyone", DateTimeOffset.UtcNow.AddDays(-1)));
         Assert.Equal(
             [nameof(MovieUploadRequest.Title), nameof(MovieUploadRequest.Privacy), nameof(MovieUploadRequest.PublishAt)],
             wrong.Errors.Select(e => e.PropertyName));
@@ -98,13 +98,11 @@ public sealed class FormValidatorTests
     {
         var rules = new MovieUploadRequestValidator();
 
-        Assert.True(rules.Validate(new MovieUploadRequest("Treehouse Day", "", "", "Private", null, false, "https://youtu.be/dQw4w9WgXcQ")).IsValid);
-        Assert.True(rules.Validate(new MovieUploadRequest("", "", "", "", null, false, "https://youtu.be/dQw4w9WgXcQ", DeleteOnly: true)).IsValid);
+        Assert.True(rules.Validate(new MovieUploadRequest("Treehouse Day", "", "", "Private", null, "https://youtu.be/dQw4w9WgXcQ")).IsValid);
+        Assert.True(rules.Validate(new MovieUploadRequest("", "", "", "", null, "https://youtu.be/dQw4w9WgXcQ", DeleteOnly: true)).IsValid);
         Assert.Equal([nameof(MovieUploadRequest.Replace)],
-            rules.Validate(new MovieUploadRequest("Treehouse Day", "", "", "Private", null, false, "https://www.youtube.com/@channel")).Errors.Select(e => e.PropertyName));
+            rules.Validate(new MovieUploadRequest("Treehouse Day", "", "", "Private", null, "https://www.youtube.com/@channel")).Errors.Select(e => e.PropertyName));
         Assert.Equal([nameof(MovieUploadRequest.Replace)],
-            rules.Validate(new MovieUploadRequest("", "", "", "", null, false, null, DeleteOnly: true)).Errors.Select(e => e.PropertyName));
-        Assert.Equal([nameof(MovieUploadRequest.Replace)],
-            rules.Validate(new MovieUploadRequest("Teasers", "", "", "Private", null, true, "https://youtu.be/dQw4w9WgXcQ")).Errors.Select(e => e.PropertyName));
+            rules.Validate(new MovieUploadRequest("", "", "", "", null, null, DeleteOnly: true)).Errors.Select(e => e.PropertyName));
     }
 }

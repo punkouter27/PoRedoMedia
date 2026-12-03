@@ -1,7 +1,7 @@
-using PoRedoMedia.Api.Common.Ai;
-using PoRedoMedia.Shared.Enums;
 using System.Diagnostics;
 using System.Text.Json;
+using PoRedoMedia.Api.Common.Ai;
+using PoRedoMedia.Shared.Enums;
 
 namespace PoRedoMedia.Api.Features.RapRoast;
 

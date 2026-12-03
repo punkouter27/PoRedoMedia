@@ -6,7 +6,7 @@ namespace PoRedoMedia.Movie.Library;
 /// </summary>
 /// <param name="ChatDeployment">The model that plans and writes a script.</param>
 /// <param name="FastChatDeployment">The model for the small jobs: checking, watching a film's frames, upload notes.</param>
-public sealed record AppSettings(string ChatDeployment, string FastChatDeployment)
+public sealed record ScriptModels(string ChatDeployment, string FastChatDeployment)
 {
     /// <summary>
     /// A model on the same machine for the small jobs. Never set on a server; kept so the writer's choice between it

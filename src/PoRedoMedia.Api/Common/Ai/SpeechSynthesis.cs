@@ -66,7 +66,7 @@ public sealed class NoSpeech : ISpeechSynthesis
 }
 
 /// <summary>
-/// The voice and delivery of each narrator style (<see cref="NarratorChoice.Styles"/>), shared by Create Movie and
+/// The voice and delivery of each narrator style (<c>NarratorChoice.Styles</c>), shared by Create Movie and
 /// Comic-ify. The usual "warm" style speaks in the caller's own voice. The pace is set apart, by the rate.
 /// </summary>
 public static class NarratorVoices

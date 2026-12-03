@@ -1,9 +1,3 @@
-
-using PoRedoMedia.Api.Common;
-using PoRedoMedia.Api.Features.Render;
-using PoRedoMedia.Api.Features.Video;
-using PoRedoMedia.Shared.Models;
-
 namespace PoRedoMedia.UnitTests;
 
 /// <summary>Reading what was said from the speech model (no subtitles are drawn on videos any more).</summary>

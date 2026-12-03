@@ -3,7 +3,7 @@ using System.Globalization;
 namespace PoRedoMedia.Movie.Render;
 
 // The series intro and outro: their cards, the swarm of light and the stills of them.
-public static partial class FfmpegArgs
+public static partial class EpisodeFFmpegArgs
 {
     /// <summary>
     /// The series intro: the channel's name, its tagline and "#N · title" rising in one after another over a slow

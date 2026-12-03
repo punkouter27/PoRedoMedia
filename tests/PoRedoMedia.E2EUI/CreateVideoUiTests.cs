@@ -28,31 +28,17 @@ public sealed class CreateVideoUiTests : UiTestBase
     }
 
     [LiveServerFact(NeedsFFmpeg = true)]
-    public async Task Picking_a_video_ticking_the_roast_and_running_shows_one_video_with_its_extras()
+    public async Task A_video_dropped_on_Create_goes_on_to_Create_Movie_as_a_film()
     {
         var page = await SignedInPageAsync("/");
-        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Choose a photo or a video" })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Choose a photo" })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await Assertions.Expect(page.Locator("input[type=file]")).ToHaveAttributeAsync("accept", ".jpg,.jpeg,.png,.webp,.gif");
 
+        // The chooser offers photos, but a video can still be dropped or pasted: it is made into a movie instead.
         await page.SetInputFilesAsync("input[type=file]", new FilePayload { Name = "party.mp4", MimeType = "video/mp4", Buffer = await ClipAsync() });
 
-        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "What should happen to this video?" })).ToBeVisibleAsync(new() { Timeout = 60_000 });
-        await Assertions.Expect(page.Locator("[data-fn=Restyle]")).ToHaveCountAsync(0);
-        await page.Locator("[data-fn=VideoRoast] [role=checkbox]").ClickAsync();
-        await Assertions.Expect(page.Locator("[data-fn=Captions]")).ToHaveCountAsync(0);
-        await Assertions.Expect(page.GetByText("Comic voice")).ToBeVisibleAsync();
-        await page.GetByText("Square 1:1").ClickAsync();
-
-        await Assertions.Expect(page.GetByText("party.mp4 → Insult roast")).ToBeVisibleAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Run", Exact = true }).ClickAsync();
-
-        await Assertions.Expect(page.GetByText("Done. The results are in your gallery.")).ToBeVisibleAsync(new() { Timeout = 90_000 });
-        var result = page.Locator("figure[data-origin=VideoRoast]");
-        await Assertions.Expect(result.Locator("video")).ToHaveCountAsync(1);
-        await Assertions.Expect(result).ToContainTextAsync("Mock insult one.");
-
-        // The result is a square video, as asked.
-        var shape = await result.Locator("video").EvaluateAsync<double[]>(
-            "v => new Promise(r => v.readyState >= 1 ? r([v.videoWidth, v.videoHeight]) : v.addEventListener('loadedmetadata', () => r([v.videoWidth, v.videoHeight])))");
-        Assert.Equal(shape[0], shape[1]);
+        await page.WaitForURLAsync(url => new Uri(url).AbsolutePath == "/movie", new() { Timeout = 60_000 });
+        await Assertions.Expect(page.Locator(".mv-film")).ToHaveCountAsync(1, new() { Timeout = 30_000 });
+        Assert.DoesNotContain("film=", page.Url, StringComparison.Ordinal);
     }
 }

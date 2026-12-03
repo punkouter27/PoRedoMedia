@@ -8,8 +8,8 @@ name: Build & Deploy
 #
 # Repo variables: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (GitHub OIDC sign-in),
 #                 AZURE_WEBAPP_NAME, AZURE_RESOURCE_GROUP (what is deployed, where).
-# Hook: scripts/ci-package.ps1 -PublishDir adds a static ffmpeg and fonts to the package (gets $env:APP, $env:RG and
-#       $env:BASE_URL).
+# Hook: scripts/ci-package.ps1 fetches one static ffmpeg before the tests (-FetchTo), which the Integration tier runs
+#       and the package then carries (-PublishDir, with fonts).
 
 on:
   push:
@@ -36,9 +36,7 @@ jobs:
     environment:
       name: production
       url: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net
-    env:   # the hooks read these
-      APP: ${{ vars.AZURE_WEBAPP_NAME }}
-      RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+    env:
       BASE_URL: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net
       FFMPEG_URL: ${{ vars.FFMPEG_URL }}
       FFMPEG_SHA256: ${{ vars.FFMPEG_SHA256 }}
@@ -66,8 +64,11 @@ jobs:
       - name: Unit tests
         run: dotnet test tests/*.Unit/*.csproj -c Release --no-build
 
-      - name: Install ffmpeg (the Integration tier renders and probes real video)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+      - name: Fetch the static ffmpeg the package ships (the Integration tier renders and probes real video with it)
+        shell: pwsh
+        run: |
+          ./scripts/ci-package.ps1 -FetchTo "$env:RUNNER_TEMP/ffmpeg"
+          "$env:RUNNER_TEMP/ffmpeg" >> $env:GITHUB_PATH
 
       - name: Integration tests
         run: dotnet test tests/*.Integration/*.csproj -c Release --no-build
@@ -76,9 +77,8 @@ jobs:
         run: dotnet publish src/*.Api/*.csproj -c Release --no-build -o publish
 
       - name: Package extras (scripts/ci-package.ps1)
-        if: hashFiles('scripts/ci-package.ps1') != ''
         shell: pwsh
-        run: ./scripts/ci-package.ps1 -PublishDir publish
+        run: ./scripts/ci-package.ps1 -PublishDir publish -FFmpegDir "$env:RUNNER_TEMP/ffmpeg"
 
       - uses: azure/login@v3
         with:

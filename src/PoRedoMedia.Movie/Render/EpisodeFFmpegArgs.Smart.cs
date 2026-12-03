@@ -9,7 +9,7 @@ public enum Shape { Wide, Tall }
 
 // Mixed footage made to sit together: every part cut from its film at the movie's shape, steadied when it shakes and
 // brought to the others' brightness, and what is measured first to decide that.
-public static partial class FfmpegArgs
+public static partial class EpisodeFFmpegArgs
 {
     /// <summary>The size every part is made at: Meme-ify works at no more than 1280 across, so nothing is lost.</summary>
     public static (int Width, int Height) PartSize(Shape shape) => shape == Shape.Tall ? (720, 1280) : (1280, 720);

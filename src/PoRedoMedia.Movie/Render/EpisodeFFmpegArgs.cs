@@ -18,8 +18,6 @@ public sealed record ExportPreset(int Width, int Height, int Fps)
     public bool Portrait => Height > Width;
 }
 
-/// <summary>One moment of a teaser as FFmpeg cuts it: a stretch of a finished clip picture and of that clip's sound.</summary>
-public sealed record TeaserCut(string Picture, string Sound, TimeSpan Start, TimeSpan Length);
 
 /// <summary>
 /// How the series intro and outro look: the accent colour (#RRGGBB), the kit's logo and mascot pictures (each null when
@@ -62,7 +60,7 @@ public sealed record Slot(TimeSpan Start, TimeSpan VideoLength);
 /// Each clip is encoded once, complete with its strap and fades, and the finished clips are then joined by
 /// copying. Encoding the whole episode a second time to join it took several times longer than everything else.
 /// </summary>
-public static partial class FfmpegArgs
+public static partial class EpisodeFFmpegArgs
 {
     public static readonly TimeSpan AudioCrossfade = TimeSpan.FromMilliseconds(150);
 

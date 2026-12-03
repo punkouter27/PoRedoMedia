@@ -80,8 +80,10 @@ public sealed partial class ComicWriter(ILogger<ComicWriter> logger, IChatClient
         + "sarcastic play-by-play that judges what was just said, calls out excuses, dodges, bad decisions and passive "
         + "aggression, and says what everyone is really thinking. Scene-setting only on the first panel.\n"
         + "Leave out disclaimers, timestamps, phone numbers and email addresses. Emoji become expressions in the scene.\n"
-        + "artStyle: one comic art style that suits the mood, used for every panel (e.g. noir ink, bright webcomic, manga, "
-        + "1960s superhero, newspaper strip, adult animated sitcom).\n"
+        + (options.ArtStyle is { } art
+            ? $"artStyle: exactly \"{art}\".\n"
+            : "artStyle: one comic art style that suits the mood, used for every panel (e.g. noir ink, bright webcomic, manga, "
+              + "1960s superhero, newspaper strip, adult animated sitcom).\n")
         + "characters: each speaker once, with a one-sentence look (invented when unknown, a cartoon, never a real person's "
         + $"likeness) that stays the same in every panel, and a voice from: {string.Join(", ", AiFoundrySpeech.Voices.Where(v => !options.Reserved.Contains(v)))}. "
         + "Give each speaker a different voice that fits them.\n"

@@ -93,56 +93,6 @@ public sealed class Visuals(ImageMaker images, MediaCache cache, string characte
     /// <summary>Thinks of another picture for a clip whose own was declined; null when there is nobody to ask.</summary>
     public Func<Clip, CancellationToken, Task<SaferPicture>>? Rethink { get; init; }
 
-    /// <summary>
-    /// Makes what the clip shows, as <see cref="DrawAsync"/> does. When the picture service will not draw it, the
-    /// clip is given a picture it will: first the same idea described as a diagram, then a stock photograph of the
-    /// place or object, then a diagram drawn in code, and failing all of those a title card.
-    /// </summary>
-    /// <returns>
-    /// The clip as it was drawn (itself, or with the description or picture type that was used in its place), its
-    /// files, and for a clip that was changed a sentence saying how, fit to show.
-    /// </returns>
-    /// <param name="subjectSheet">The episode's subject sheet (<see cref="SubjectSheetAsync"/>), or null to draw without one.</param>
-    public async Task<(Clip Drawn, IReadOnlyList<string> Paths, string? Change)> DrawOrSubstituteAsync(Clip clip, Look look, CancellationToken ct, string? subjectSheet = null)
-    {
-        try
-        {
-            return (clip, await DrawAsync(clip, look, ct, subjectSheet), null);
-        }
-        catch (PictureDeclinedException declined) when (Rethink is not null)
-        {
-            SaferPicture safer;
-            try
-            {
-                safer = await Rethink(clip, ct);
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                throw declined; // nothing better was thought of, so the first answer is the one to give
-            }
-
-            var why = $"The picture service would not draw “{clip.Title}” as described{(declined.Flagged is null ? "" : $" ({declined.Flagged})")}";
-            (Clip Clip, string Change)[] substitutes =
-            [
-                (EpisodeEditor.WithVisualPrompt(clip, safer.Diagram), $"{why}, so it was described again as a diagram."),
-                (EpisodeEditor.WithVisualPrompt(clip, safer.SearchWords) with { Visual = new VisualSpec(VisualKind.Stock, KindLocked: true) }, $"{why}, so it shows a stock photograph."),
-                (EpisodeEditor.WithVisualPrompt(clip, safer.Diagram) with { Visual = new VisualSpec(VisualKind.Animation, KindLocked: true) }, $"{why}, so it shows an animated diagram."),
-            ];
-            foreach (var (substitute, change) in substitutes.Where(s => CanMake(s.Clip.Visual.Kind)))
-            {
-                try
-                {
-                    return (substitute, await DrawAsync(substitute, look, ct), change);
-                }
-                catch (InvalidOperationException)
-                {
-                    // Declined as well, or nothing found, or the diagram's code would not run: the next is tried.
-                }
-            }
-            return (clip with { Visual = new VisualSpec(VisualKind.TitleCard, KindLocked: true) }, [], $"{why}, and nothing else could be made in its place, so it shows its title.");
-        }
-    }
-
     public bool CanMake(VisualKind kind) => kind switch
     {
         VisualKind.Stock => Stock is not null,
@@ -154,35 +104,8 @@ public sealed class Visuals(ImageMaker images, MediaCache cache, string characte
 
     // ---- 2. One subject, drawn alike in every picture ----
 
-    private string[] SubjectKey(string subject, Look look) => [model, "subject", subject, $"{look}"];
-
     /// <summary>The kinds whose pictures are drawn from the episode's subject sheet.</summary>
     public static bool UsesSubject(VisualKind kind) => kind is VisualKind.Still or VisualKind.MultiPanel;
-
-    /// <summary>True when the episode wants a subject sheet that is not made yet: one more picture to pay for.</summary>
-    public bool NeedsSubjectSheet(Episode episode) =>
-        Subjects is not null && episode.Subject is { Length: > 0 } subject && !UsesHost(episode)
-        && episode.Clips.Any(c => UsesSubject(c.Visual.Kind) && !c.HostVisible) && !Subjects.Has(SubjectKey(subject, episode.Look), ".png");
-
-    // A robot episode with a locked host draws the robot from the host's own sheet: the same robot all through.
-    private bool UsesHost(Episode episode) => HasSheet && BeatPlan.ShowOf(episode.Structure) == Show.Robot;
-
-    /// <summary>
-    /// The picture every other picture of the episode is drawn from, so its main subject (the robot, the toy) looks the
-    /// same in each: the host's sheet for a robot episode that has one, otherwise one drawn once for the episode from
-    /// its <see cref="Episode.Subject"/> and kept. Null when there is nothing to draw it from.
-    /// </summary>
-    public async Task<string?> SubjectSheetAsync(Episode episode, CancellationToken ct)
-    {
-        if (UsesHost(episode)) return characterSheetPath;
-        if (Subjects is null || episode.Subject is not { Length: > 0 } subject) return null;
-        return await Subjects.GetOrCreateAsync(SubjectKey(subject, episode.Look), ".png", async scratch =>
-        {
-            var request = new ImageRequest($"{StyleOf(episode.Look)} A reference sheet of one subject on a plain white background: front view, side view and three-quarter view of {subject} {NoWords}", null, Quality: Quality);
-            await images(request, scratch, ct);
-            PictureMade?.Invoke();
-        });
-    }
 
     // Medium, and the first take, are left out of the name so pictures saved before there was a choice are still
     // found and not paid for again.

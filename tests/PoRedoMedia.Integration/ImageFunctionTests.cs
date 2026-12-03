@@ -1,8 +1,6 @@
-using System.Net.Http.Json;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using PoRedoMedia.Api.Common.Ai;
 using PoRedoMedia.Api.Common;
+using PoRedoMedia.Api.Common.Ai;
 using PoRedoMedia.Shared.Enums;
 using PoRedoMedia.Shared.Models;
 using SkiaSharp;

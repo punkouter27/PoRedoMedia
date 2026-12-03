@@ -20,7 +20,7 @@ public sealed class SceneCodeException(string detail)
 /// Turns a code-drawn scene into a video. A hidden Microsoft Edge shows the scene, is asked to set it for each frame's
 /// instant in turn and to take a picture of it, and FFmpeg joins the pictures.
 /// </summary>
-public sealed class SceneRenderer(string browserPath, FfmpegRunner ffmpeg)
+public sealed class SceneRenderer(string browserPath, FFmpegRunner ffmpeg)
 {
     public const int Width = 1280, Height = 720, Fps = 30;
 
@@ -81,7 +81,7 @@ public sealed class SceneRenderer(string browserPath, FfmpegRunner ffmpeg)
             })
                 start.ArgumentList.Add(arg);
             browser = Process.Start(start)!;
-            using var stop = ct.Register(() => FfmpegRunner.Kill(browser)); // gone the moment the job is cancelled, even when the app is closing
+            using var stop = ct.Register(() => FFmpegRunner.Kill(browser)); // gone the moment the job is cancelled, even when the app is closing
 
             using var socket = new ClientWebSocket();
             await socket.ConnectAsync(await PageAddressAsync(profile, ct), ct);
@@ -179,7 +179,7 @@ public sealed class SceneRenderer(string browserPath, FfmpegRunner ffmpeg)
             }
 
             Files.EnsureFolderFor(outputPath);
-            await ffmpeg.RunAsync(["-framerate", $"{Fps}", "-i", "f%05d.jpg", .. FfmpegArgs.Compression, "-y", Path.GetFullPath(outputPath)], work, null, null, ct);
+            await ffmpeg.RunAsync(["-framerate", $"{Fps}", "-i", "f%05d.jpg", .. EpisodeFFmpegArgs.Compression, "-y", Path.GetFullPath(outputPath)], work, null, null, ct);
         }
         catch (WebSocketException e) when (!ct.IsCancellationRequested)
         {
@@ -193,7 +193,7 @@ public sealed class SceneRenderer(string browserPath, FfmpegRunner ffmpeg)
         {
             try
             {
-                if (browser is not null) FfmpegRunner.Kill(browser);
+                if (browser is not null) FFmpegRunner.Kill(browser);
                 browser?.WaitForExit(5000); // its files stay locked until it is really gone
                 browser?.Dispose();
                 Directory.Delete(work, recursive: true);

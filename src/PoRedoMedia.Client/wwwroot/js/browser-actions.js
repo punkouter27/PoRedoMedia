@@ -1,4 +1,22 @@
 // Browser actions Blazor cannot do itself. Kept small on purpose.
+
+// Scripts only one screen uses are loaded the first time that screen asks (Services/Scripts.cs), not on every page.
+// Each is fetched once; later asks share the same promise.
+window.poLoad = (() => {
+    const loaded = new Map();
+    return (src) => {
+        if (!loaded.has(src)) {
+            loaded.set(src, new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = src;
+                script.onload = () => resolve();
+                script.onerror = () => { loaded.delete(src); reject(new Error(`Could not load ${src}`)); };
+                document.head.appendChild(script);
+            }));
+        }
+        return loaded.get(src);
+    };
+})();
 window.poMedia = {
     // Sends the chosen file straight from the browser to storage. The file never passes through
     // .NET memory, which matters for a 200 MB video.
@@ -8,23 +26,14 @@ window.poMedia = {
             const file = input.files && input.files[index];
             if (!file) { resolve(false); return; }
             const xhr = new XMLHttpRequest();
-            // The picker's drop zone, which the particles pour into while the bytes go up.
-            const zone = input.closest('.picker-drop');
             xhr.open('PUT', url);
             xhr.setRequestHeader('x-ms-blob-type', 'BlockBlob');
             xhr.upload.onprogress = (e) => {
                 if (!e.lengthComputable) return;
                 progress.invokeMethodAsync('Report', Math.round(e.loaded / e.total * 100));
-                if (zone) window.poParticles?.stream(zone, e.loaded / e.total);
             };
-            xhr.onload = () => {
-                window.poParticles?.finish();
-                resolve(xhr.status >= 200 && xhr.status < 300);
-            };
-            xhr.onerror = () => {
-                window.poParticles?.stop();
-                resolve(false);
-            };
+            xhr.onload = () => resolve(xhr.status >= 200 && xhr.status < 300);
+            xhr.onerror = () => resolve(false);
             xhr.send(file);
         });
     },
@@ -173,18 +182,15 @@ window.poMedia = {
             e.preventDefault();
             zone.classList.add('dragging');
             window.poBackdrop?.pulse(1);
-            window.poParticles?.attract(e.clientX, e.clientY);
         };
         const leave = () => {
             zone.classList.remove('dragging');
             window.poBackdrop?.pulse(0);
-            window.poParticles?.release();
         };
         const drop = (e) => {
             e.preventDefault();
             zone.classList.remove('dragging');
             window.poBackdrop?.pulse(0);
-            window.poParticles?.collapse(e.clientX, e.clientY);
             const files = [...(e.dataTransfer ? e.dataTransfer.files : [])];
             // Disabled means an upload is going. The upload reads the input's file as it goes, so
             // swapping it now would analyse the new file under the first one's name.
@@ -193,7 +199,6 @@ window.poMedia = {
         const paste = (e) => {
             const file = [...(e.clipboardData ? e.clipboardData.files : [])][0];
             if (file && !input.disabled && document.body.contains(input)) {
-                window.poParticles?.collapse(zone);
                 window.poMedia.setFile(input, file);
             }
         };
@@ -237,8 +242,6 @@ window.poMedia = {
 
     async startCamera(video) {
         try {
-            // The preview never plays sound: once recording adds the microphone, playing it back
-            // through the speakers would feed back into it.
             video.muted = true;
             video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
             await video.play();
@@ -248,68 +251,8 @@ window.poMedia = {
         }
     },
 
-    // Longest clip the camera records, in seconds: the longest video the server takes.
-    maxRecordingSeconds: 60,
-
-    // Records the camera that is already showing, with the microphone when it is allowed: what is
-    // said is part of what a roast or captions work from. Stopping hands the clip to the picker's
-    // input like any chosen file. `clock` is an element that shows how long it has been going.
-    async startRecording(video, input, clock) {
-        if (!window.MediaRecorder || !video || !video.srcObject) return false;
-        const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
-        if (!type) return false;
-        try {
-            // The photo preview has no sound. Without a microphone the clip is simply silent. The
-            // microphone goes to the recorder only; the muted preview never plays it.
-            try {
-                const withSound = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: 'environment' },
-                    audio: { echoCancellation: true, noiseSuppression: true },
-                });
-                video.srcObject.getTracks().forEach((track) => track.stop());
-                video.muted = true;
-                video.srcObject = withSound;
-                await video.play();
-            } catch { /* keep the picture-only stream */ }
-
-            const recorder = new MediaRecorder(video.srcObject, { mimeType: type, videoBitsPerSecond: 2500000 });
-            const chunks = [];
-            const began = Date.now();
-            const show = () => {
-                const seconds = Math.floor((Date.now() - began) / 1000);
-                if (clock) clock.textContent = `Recording ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} of ${window.poMedia.maxRecordingSeconds / 60}:00`;
-                if (seconds >= window.poMedia.maxRecordingSeconds && recorder.state === 'recording') recorder.stop();
-            };
-            recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-            recorder.onstop = () => {
-                video._poRecorder = null;
-                window.poMedia.stopCamera(video);
-                if (chunks.length) window.poMedia.setFile(input, new File(chunks, `camera-${Date.now()}.webm`, { type: 'video/webm' }));
-            };
-            video._poRecorder = recorder;
-            video._poClock = setInterval(show, 250);
-            show();
-            recorder.start(1000);
-            return true;
-        } catch {
-            return false;
-        }
-    },
-
-    // Ends the recording and keeps it. Cancelling goes through stopCamera, which throws it away.
-    stopRecording(video) {
-        if (video && video._poRecorder && video._poRecorder.state === 'recording') video._poRecorder.stop();
-    },
-
     stopCamera(video) {
         if (!video) return;
-        clearInterval(video._poClock);
-        if (video._poRecorder) {
-            // Still set means nobody asked to keep the clip: it is dropped, not uploaded.
-            video._poRecorder.onstop = null;
-            if (video._poRecorder.state !== 'inactive') video._poRecorder.stop();
-            video._poRecorder = null;
-        }
         (video.srcObject ? video.srcObject.getTracks() : []).forEach((track) => track.stop());
         video.srcObject = null;
     },

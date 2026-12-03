@@ -23,7 +23,7 @@ public static partial class AssStrap
     public static string Build(string accent, bool portrait, string strap)
     {
         var name = Clean(strap).Trim();
-        // The box lets a little through, so the frosted glass the clip draws behind it shows (see FfmpegArgs.Glass).
+        // The box lets a little through, so the frosted glass the clip draws behind it shows (see EpisodeFFmpegArgs.Glass).
         var tinted = "&H50" + AssColour(IsHexColour(accent) ? accent : "#FFD400")[4..];
         var ass = new StringBuilder()
             .AppendLine("[Script Info]")

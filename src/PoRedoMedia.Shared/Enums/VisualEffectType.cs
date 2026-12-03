@@ -22,7 +22,7 @@ public enum VisualEffectType
     /// <summary>Retro VHS chroma bleed, scan wobble and tape noise.</summary>
     Vhs,
 
-    /// <summary>High-contrast comic-book ink & halftone look.</summary>
+    /// <summary>High-contrast comic-book ink and halftone look.</summary>
     ComicHalftone,
 
     /// <summary>Scanline CRT monitor glow and vignette.</summary>

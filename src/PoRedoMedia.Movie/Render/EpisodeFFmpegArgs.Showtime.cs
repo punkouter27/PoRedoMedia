@@ -3,7 +3,7 @@ using System.Globalization;
 namespace PoRedoMedia.Movie.Render;
 
 // The cuts a movie made of films gets around its best moment: a slow replay.
-public static partial class FfmpegArgs
+public static partial class EpisodeFFmpegArgs
 {
     /// <summary>How much slower the replay runs than the moment did.</summary>
     public const double ReplaySlowdown = 2.0;

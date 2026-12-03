@@ -206,7 +206,7 @@ public sealed partial class MovieStudio
                 if (await engine.Builder.ImpactsAsync(film, ct) is { Count: > 0 } impacts)
                     options[RunOptions.VideoImpacts] = string.Join(',', impacts.Select(s => ((long)(s * 1000)).ToString(CultureInfo.InvariantCulture)));
             }
-            catch (FfmpegException)
+            catch (FFmpegException)
             {
                 // Snapped to loud hits alone, as before.
             }

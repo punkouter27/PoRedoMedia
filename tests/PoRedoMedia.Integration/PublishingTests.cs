@@ -1,7 +1,5 @@
 using System.Net;
-using System.Net.Http.Json;
 using Azure.Data.Tables;
-using Microsoft.Extensions.DependencyInjection;
 using PoRedoMedia.Api.Features.Publishing;
 using PoRedoMedia.Shared.Models;
 

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace PoRedoMedia.Api.Common.Ai;
@@ -14,7 +13,7 @@ namespace PoRedoMedia.Api.Common.Ai;
 /// tags — which is why it is used here rather than an instrumental text-to-audio model such as
 /// Stable Audio, whose prompt only <em>describes</em> the audio.
 /// <para>
-/// Shares the <c>GeminiApi</c> named client with <see cref="GeminiImagen3Service"/>: same host,
+/// Shares the <c>GeminiApi</c> named client with <see cref="GeminiImageService"/>: same host,
 /// same <c>Google:ApiKey</c>, so it inherits the standard resilience pipeline, the
 /// <c>MockAiDelegatingHandler</c> budget guardrail, and outbound correlation headers.
 /// </para>

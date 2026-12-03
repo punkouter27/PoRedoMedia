@@ -41,11 +41,6 @@
                 Dialogs.Close();
                 await JS.InvokeVoidAsync("poAudioMix.previewMix", 2, 2, true);
             }),
-            new("Trigger particle burst", "celebration", "fx particles nebula burst", async () =>
-            {
-                Dialogs.Close();
-                await JS.InvokeVoidAsync("poNebula.burst", "comic-pop");
-            }),
             new("Keyboard shortcuts (?)", "keyboard", "shortcuts keys help", async () =>
             {
                 Dialogs.Close();

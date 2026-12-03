@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using PoRedoMedia.Shared.Models;
 
@@ -14,10 +13,6 @@ namespace PoRedoMedia.Client.Services.LocalAi;
 /// </remarks>
 public sealed class LocalAiService(IJSRuntime js, ILoggerFactory loggerFactory) : IAsyncDisposable
 {
-    // A valid 1x1 PNG: enough for the model to load and run once.
-    private static readonly byte[] TinyPicture = Convert.FromBase64String(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
-
     private JsLocalInferenceRuntime? _runtime;
     private DeviceCapabilities? _capabilities;
     private bool _visionReady;
@@ -40,10 +35,6 @@ public sealed class LocalAiService(IJSRuntime js, ILoggerFactory loggerFactory) 
             return false;
         }
     }
-
-    /// <summary>Downloads the vision model and runs it once on a tiny picture, so later runs start straight away.</summary>
-    public Task WarmUpAsync(IProgress<LocalInferenceStatus>? progress = null, CancellationToken ct = default) =>
-        DescribeImageAsync(TinyPicture, prompt: null, progress, ct);
 
     /// <summary>
     /// Device capabilities, probed on first use. Returns <see cref="DeviceCapabilities.None"/> if

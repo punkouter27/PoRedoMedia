@@ -44,11 +44,10 @@ public sealed class MovieEngine
         Directory.CreateDirectory(Root);
         _http = http;
 
-        // The same FFmpeg the rest of the app renders with: the configured folder, the copy shipped beside the app, then PATH.
-        var bundled = Path.Combine(AppContext.BaseDirectory, "ffmpeg");
-        var ffmpeg = FfmpegRunner.Locate(AiFoundryClient.Setting(config, "FFmpegBinPath")) ?? FfmpegRunner.Locate(bundled);
-        FfmpegAvailable = ffmpeg is not null;
-        Runner = new FfmpegRunner(ffmpeg ?? "ffmpeg");
+        // The same FFmpeg the rest of the app renders with (FFmpegProcess.BinDir), then PATH.
+        var ffmpeg = FFmpegRunner.Locate(FFmpegProcess.BinDir(config));
+        FFmpegAvailable = ffmpeg is not null;
+        Runner = new FFmpegRunner(ffmpeg ?? "ffmpeg");
         if (File.Exists(FFmpegProcess.BundledFontPath))
             Fonts.Bundled = FFmpegProcess.BundledFontPath;
         Durations.WordsPerMinute = JsonFile.Load(PaceFile, Durations.DefaultWordsPerMinute);
@@ -59,7 +58,7 @@ public sealed class MovieEngine
 
         var mock = MockAi.IsEnabled(config, environment);
         var chatModel = AiFoundryClient.Setting(config, MovieKeys.ChatDeployment) ?? AiFoundryClient.Setting(config, ConfigKeys.OpenAiChatDeployment) ?? ChatClients.DefaultDeployment;
-        Settings = new AppSettings(chatModel, AiFoundryClient.Setting(config, MovieKeys.FastChatDeployment) ?? chatModel)
+        Settings = new ScriptModels(chatModel, AiFoundryClient.Setting(config, MovieKeys.FastChatDeployment) ?? chatModel)
         {
             ChatRates = TokenRates.Parse(config[MovieKeys.ChatRates] ?? ""),
             FastChatRates = TokenRates.Parse(config[MovieKeys.FastChatRates] ?? ""),
@@ -133,14 +132,14 @@ public sealed class MovieEngine
                 await wikimedia.FindAsync(words, take, outputPath, ct);
             };
         }
-        if (FfmpegAvailable && SceneRenderer.Locate(AiFoundryClient.Setting(config, MovieKeys.Browser)) is { } browser)
+        if (FFmpegAvailable && SceneRenderer.Locate(AiFoundryClient.Setting(config, MovieKeys.Browser)) is { } browser)
             _scenes = new SceneRenderer(browser, Runner);
         if (AiFoundryClient.Setting(config, MovieKeys.YouTubeClientId) is { } id && AiFoundryClient.Setting(config, MovieKeys.YouTubeClientSecret) is { } secret)
             _youTube = (id, secret);
 
         Notice = string.Join(" ", new[]
         {
-            FfmpegAvailable ? null : "FFmpeg was not found on this server, so nothing can be drawn or rendered.",
+            FFmpegAvailable ? null : "FFmpeg was not found on this server, so nothing can be drawn or rendered.",
             ScriptLive ? null : "No script model is configured, so scripts are stand-in words.",
             VoiceLive ? null : "No voice service is configured, so the voice is a stand-in tone.",
             PicturesAvailable ? null : "No picture service is configured, so clips show their titles or your own films.",
@@ -150,16 +149,16 @@ public sealed class MovieEngine
     /// <summary>Under this folder, one folder a user.</summary>
     public string Root { get; }
 
-    public bool FfmpegAvailable { get; }
+    public bool FFmpegAvailable { get; }
 
-    public FfmpegRunner Runner { get; }
+    public FFmpegRunner Runner { get; }
 
     /// <summary>Makes a music bed when a series has no music of its own; null when no music service is set up.</summary>
     public IMusicGenerationService? Music { get; }
 
     public decimal MusicPrice { get; }
 
-    public AppSettings Settings { get; }
+    public ScriptModels Settings { get; }
 
     public EpisodeBuilder Builder { get; }
 
@@ -251,7 +250,7 @@ public sealed class MovieEngine
         try
         {
             // Once it has built: it builds until about 85% of its length and then holds.
-            await Runner.RunAsync(FfmpegArgs.Still(output, request.Length * 0.9, 0, frame), Path.GetDirectoryName(frame)!, null, null, ct);
+            await Runner.RunAsync(EpisodeFFmpegArgs.Still(output, request.Length * 0.9, 0, frame), Path.GetDirectoryName(frame)!, null, null, ct);
             if (await script.CheckSceneAsync(frame, ct) is { Fine: false } verdict)
             {
                 await scenes.RenderAsync(await script.WriteSceneAsync(request, ct, scene, verdict.Problem), request.Length, better, ct);

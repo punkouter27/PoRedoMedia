@@ -38,7 +38,7 @@ public sealed partial class EpisodeBuilder
         var sound = await BookendSoundAsync(intro, brand, SeriesKit.PathOf(brand.Folder, brand.Kit.Music), work, cache, ct);
         var picture = await BookendPictureAsync(intro, brand, sample, Draft, intro ? IntroLength : brand.Kit.Outro, work, cache, ct);
         var output = Path.Combine(work, $"{name}-preview.mp4");
-        await ffmpeg.RunAsync(FfmpegArgs.Mux(picture, sound.AudioPath, output), work, null, null, ct);
+        await ffmpeg.RunAsync(EpisodeFFmpegArgs.Mux(picture, sound.AudioPath, output), work, null, null, ct);
         return output;
     }
 
@@ -52,7 +52,7 @@ public sealed partial class EpisodeBuilder
     {
         var length = intro ? IntroLength : brand.Kit.Outro;
         var own = intro ? SeriesKit.PathOf(brand.Folder, brand.Kit.Sting) : music is not null && File.Exists(music) ? Path.GetFullPath(music) : null;
-        IReadOnlyList<string> Args(string from, string to) => intro ? FfmpegArgs.FootageSound(from, length, to) : FfmpegArgs.OutroMusic(from, length, to);
+        IReadOnlyList<string> Args(string from, string to) => intro ? EpisodeFFmpegArgs.FootageSound(from, length, to) : EpisodeFFmpegArgs.OutroMusic(from, length, to);
         var sound = own is null
             ? await cache.GetOrCreateAsync([intro ? MadeUpSting : MadeUpOutro, length.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)], ".wav", async scratch =>
             {
@@ -94,10 +94,10 @@ public sealed partial class EpisodeBuilder
         // The intro opens on the swarm gathering into this card. The card's own name in the cache says what is on it.
         var scale = Math.Min(1.0, Math.Min((double)SwarmLimit.Width / preset.Width, (double)SwarmLimit.Height / preset.Height));
         var size = new ExportPreset((int)(preset.Width * scale) / 2 * 2, (int)(preset.Height * scale) / 2 * 2, preset.Fps);
-        return await cache.GetOrCreateAsync([SwarmVersion, card, $"{size.Width}x{size.Height}", string.Join('\n', FfmpegArgs.SwarmIntroVideo(look, "card.mp4", size, length, preset, "clip.mp4"))], ".mp4", async scratch =>
+        return await cache.GetOrCreateAsync([SwarmVersion, card, $"{size.Width}x{size.Height}", string.Join('\n', EpisodeFFmpegArgs.SwarmIntroVideo(look, "card.mp4", size, length, preset, "clip.mp4"))], ".mp4", async scratch =>
         {
             var maskFile = Path.Combine(work, "intro_mask.rgb");
-            await ffmpeg.RunAsync(FfmpegArgs.IntroMask(look, fileOf("channel")!, fileOf("tagline"), fileOf("title")!, size, maskFile), work, null, null, ct);
+            await ffmpeg.RunAsync(EpisodeFFmpegArgs.IntroMask(look, fileOf("channel")!, fileOf("tagline"), fileOf("title")!, size, maskFile), work, null, null, ct);
             var accent = Convert.FromHexString(look.Accent.TrimStart('#'));
             var swarm = new Swarm(await System.IO.File.ReadAllBytesAsync(maskFile, ct), size.Width, size.Height, (accent[0], accent[1], accent[2]));
             if (swarm.Count == 0)
@@ -105,7 +105,7 @@ public sealed partial class EpisodeBuilder
                 System.IO.File.Copy(card, scratch, overwrite: true); // nothing bright to gather into: the card as it is
                 return;
             }
-            await ffmpeg.RunAsync(FfmpegArgs.SwarmIntroVideo(look, card, size, length, preset, scratch), work, length, null, ct, async (input, token) =>
+            await ffmpeg.RunAsync(EpisodeFFmpegArgs.SwarmIntroVideo(look, card, size, length, preset, scratch), work, length, null, ct, async (input, token) =>
             {
                 var frame = new byte[size.Width * size.Height * 3];
                 var frames = (int)Math.Round(length.TotalSeconds * preset.Fps);
@@ -142,8 +142,8 @@ public sealed partial class EpisodeBuilder
             SeriesKit.PathOf(brand.Folder, kit.Mascot) ?? await MadeUpPictureAsync(logo: false, accent, show, work, ct),
             kit.Layout, kit.Grain, show switch { Show.Kids => BookendLook.KidsSubscribe, Show.General => BookendLook.GeneralSubscribe, _ => BookendLook.Subscribe });
         IReadOnlyList<string> Args(string to) => intro
-            ? FfmpegArgs.IntroVideo(look, File("channel")!, File("tagline"), File("title")!, length, preset, to)
-            : FfmpegArgs.OutroVideo(look, File("channel")!, File("next"), length, preset, to);
+            ? EpisodeFFmpegArgs.IntroVideo(look, File("channel")!, File("tagline"), File("title")!, length, preset, to)
+            : EpisodeFFmpegArgs.OutroVideo(look, File("channel")!, File("next"), length, preset, to);
         return (look, [.. lines.Select(l => l.Text)], Args, File);
     }
 
@@ -175,7 +175,7 @@ public sealed partial class EpisodeBuilder
                 (true, _) => Emblem.Logo(rgb),
                 _ => Emblem.Mascot(rgb),
             }, ct);
-            await ffmpeg.RunAsync(FfmpegArgs.Picture(pixels, width, height, scratch), work, null, null, ct);
+            await ffmpeg.RunAsync(EpisodeFFmpegArgs.Picture(pixels, width, height, scratch), work, null, null, ct);
         });
     }
 
@@ -196,7 +196,7 @@ public sealed partial class EpisodeBuilder
         var length = intro ? IntroLength : brand.Kit.Outro;
         var (_, _, args, _) = await BookendCardAsync(intro, brand, sample, StillSize, length, work, ct);
         var output = Path.Combine(work, $"{name}.png");
-        await ffmpeg.RunAsync(FfmpegArgs.Still(args("card.mp4"), intro ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(2), output), work, null, null, ct);
+        await ffmpeg.RunAsync(EpisodeFFmpegArgs.Still(args("card.mp4"), intro ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(2), output), work, null, null, ct);
         return output;
     }
 
@@ -226,5 +226,5 @@ public sealed partial class EpisodeBuilder
 
     // Title cards and bookends read their font from the working folder: this FFmpeg build has no font lookup by name.
     private static void CopyTitleFont(string work) =>
-        File.Copy(Fonts.Title(), Path.Combine(work, FfmpegArgs.TitleFontFile), overwrite: true);
+        File.Copy(Fonts.Title(), Path.Combine(work, EpisodeFFmpegArgs.TitleFontFile), overwrite: true);
 }

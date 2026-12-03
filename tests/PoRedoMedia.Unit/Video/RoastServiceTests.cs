@@ -1,7 +1,6 @@
-using PoRedoMedia.Api.Features.Video;
-
 using PoRedoMedia.Api.Common;
 using PoRedoMedia.Api.Features.Render;
+using PoRedoMedia.Api.Features.Video;
 using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.UnitTests;
@@ -42,6 +41,8 @@ public sealed class RoastServiceTests
         Assert.Contains("gentle, good-natured", RoastService.PromptFor(MemeMix.Default with { Meanness = 0 }));
         Assert.Contains("fake praise", RoastService.PromptFor(MemeMix.Kids));
         Assert.Contains("mild words only", RoastService.PromptFor(MemeMix.Default with { Swearing = 1 }));
+        Assert.Contains("David Lynch dream", RoastService.PromptFor(MemeMix.Default with { Style = "lynch" }));
+        Assert.DoesNotContain("Lynch", RoastService.PromptFor(MemeMix.Default));
         Assert.Contains("Some swearing is fine", RoastService.RubricFor(MemeMix.Default with { Swearing = 2 }));
         // From Sarcastic up it is an insult roast: the writer, the judge and the critic are all told a line that puts nobody down fails.
         Assert.Contains("Every joke is an INSULT", RoastService.PromptFor(crude: true));

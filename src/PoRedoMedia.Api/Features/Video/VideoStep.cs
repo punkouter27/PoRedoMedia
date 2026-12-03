@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
-using PoRedoMedia.Api.Features.Video;
 using PoRedoMedia.Api.Features.Render;
 using PoRedoMedia.Shared.Enums;
 using PoRedoMedia.Shared.Models;
@@ -502,7 +500,7 @@ public sealed class VideoStep(
                 || b.Label.Contains("man", StringComparison.OrdinalIgnoreCase)
                 || b.Label.Contains("woman", StringComparison.OrdinalIgnoreCase));
         var primary = boxes.OrderByDescending(b => b.W * b.H).First();
-        var influence = new TacticalAi.SpatialInfluenceMap();
+        var influence = new SpatialInfluenceMap();
         influence.ApplyVisionBoxes(boxes, flankSubject: true);
         var generalCount = 0;
 

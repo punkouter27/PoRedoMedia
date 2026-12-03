@@ -1,18 +1,15 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using PoRedoMedia.Api.Common;
 using PoRedoMedia.Api.Common.Ai;
 using PoRedoMedia.Api.Features.BulkStyles;
 using PoRedoMedia.Api.Features.MemeCaption;
-using PoRedoMedia.Api.Features.Video;
-using PoRedoMedia.Shared;
 using PoRedoMedia.Shared.Models;
-using SkiaSharp;
 
 namespace PoRedoMedia.UnitTests;
 

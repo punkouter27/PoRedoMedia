@@ -1,5 +1,3 @@
-using PoRedoMedia.Shared.Models;
-
 namespace PoRedoMedia.Api.Features.Render;
 
 /// <summary>One render: the source, where the output goes, and the cues to lay over it.</summary>

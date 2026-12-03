@@ -1,15 +1,14 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Azure.Data.Tables;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
-using Microsoft.Extensions.Logging.Abstractions;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace PoRedoMedia.Api.Features.Video;
 
 /// <summary>
 /// CLI seeder: dotnet run -- seed-sounds [--seeds-dir &lt;path&gt;]
-/// Reads scripts/meme-sounds/sounds-metadata.json and uploads MP3s to Blob Storage, then writes
+/// Reads Assets/meme-sounds/sounds-metadata.json and uploads MP3s to Blob Storage, then writes
 /// SoundAsset rows to Table Storage. Any clip missing from disk is fetched from its sourceUrl, so
 /// this bootstraps the library from a bare clone. Idempotent — skips rows already seeded locally.
 /// </summary>
@@ -28,7 +27,7 @@ public static class SeedSoundsCommand
 
     /// <summary>
     /// Library-loading path used by both the CLI verb and <see cref="SoundLibrarySeeder"/> at startup.
-    /// Resolves <c>seedsDir</c> relative to <paramref name="contentRoot"/> so the running web host
+    /// Resolves <c>seedsDir</c> relative to the content root so the running web host
     /// can find the metadata no matter the working directory.
     /// </summary>
     public static async Task<SeedResult> RunForDirAsync(string seedsDir, IConfiguration config, bool verbose)
@@ -269,7 +268,7 @@ public static class SeedSoundsCommand
 
     /// <summary>
     /// Locates the directory containing <c>sounds-metadata.json</c>: the explicit override, else
-    /// <c>scripts/meme-sounds</c> from the repository root or from the API project folder.
+    /// <c>Assets/meme-sounds</c> of the API project, from the repository root or from the project folder.
     /// </summary>
     public static string ResolveSeedsDir(string[] args, string cwd)
     {
@@ -279,12 +278,11 @@ public static class SeedSoundsCommand
 
         var candidates = new[]
         {
-            Path.Combine(cwd, "scripts", "meme-sounds"),
-            Path.GetFullPath(Path.Combine(cwd, "..", "..", "scripts", "meme-sounds")),
+            Path.Combine(cwd, "src", "PoRedoMedia.Api", "Assets", "meme-sounds"),
+            Path.Combine(cwd, "Assets", "meme-sounds"),
         };
 
-        return candidates.FirstOrDefault(d => File.Exists(Path.Combine(d, "sounds-metadata.json")))
-               ?? Path.Combine(cwd, "scripts", "meme-sounds");
+        return candidates.FirstOrDefault(d => File.Exists(Path.Combine(d, "sounds-metadata.json"))) ?? candidates[0];
     }
 
     // Derives a stable UUID-v5 from the sound slug — same slug always produces the same GUID.

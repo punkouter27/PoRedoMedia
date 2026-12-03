@@ -1,9 +1,8 @@
 namespace PoRedoMedia.Client.Services.LocalAi;
 
 /// <summary>
-/// 2nd-order Markov Chain user-pattern predictor (&lt;0.05 ms, pure C# WASM).
-/// Learns transitions across chosen workflows (e.g. MemeCaption -&gt; RapRoast -&gt; Memeify) so the UI can
-/// speculatively pre-warm local models or suggest the next action before the user clicks.
+/// Second-order Markov chain over the runs the user starts (e.g. MemeCaption -&gt; RapRoast -&gt; Memeify), so Create can
+/// suggest the functions they are likely to want next (Services/TasteService).
 /// </summary>
 public sealed class MarkovTastePredictor
 {

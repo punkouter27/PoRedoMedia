@@ -1,5 +1,4 @@
 using System.Net.Http.Json;
-using Microsoft.Extensions.Logging;
 using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.Client.Services.Http;

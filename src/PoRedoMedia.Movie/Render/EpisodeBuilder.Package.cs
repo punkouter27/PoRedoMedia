@@ -2,7 +2,7 @@ using System.IO.Compression;
 
 namespace PoRedoMedia.Movie.Render;
 
-public static partial class FfmpegArgs
+public static partial class EpisodeFFmpegArgs
 {
     /// <summary>
     /// The finished movie upright for TikTok: the whole picture centred on a blurred, darkened, enlarged copy of itself
@@ -94,7 +94,7 @@ public sealed partial class EpisodeBuilder
         var length = await ffmpeg.ProbeDurationAsync(master, ct);
         progress?.Report(new RenderProgress("Making the upright video for TikTok", 0.02));
         var upright = Path.Combine(work, PublishPackage.TikTokVideo);
-        await ffmpeg.RunAsync(FfmpegArgs.Upright(master, upright), work, length < PublishPackage.TikTokMaxLength ? length : PublishPackage.TikTokMaxLength,
+        await ffmpeg.RunAsync(EpisodeFFmpegArgs.Upright(master, upright), work, length < PublishPackage.TikTokMaxLength ? length : PublishPackage.TikTokMaxLength,
             new Relay<double>(p => progress?.Report(new RenderProgress("Making the upright video for TikTok", 0.02 + 0.85 * p))), ct);
 
         progress?.Report(new RenderProgress("Making the YouTube thumbnail", 0.88));
@@ -103,7 +103,7 @@ public sealed partial class EpisodeBuilder
         var still = new[] { Path.Combine(export, ThumbnailName), Path.ChangeExtension(master, null) + ".thumbnail.png" }.FirstOrDefault(File.Exists);
         foreach (var quality in new[] { 3, 8, 15 })
         {
-            await ffmpeg.RunAsync(FfmpegArgs.YouTubeThumbnail(still ?? master, still is null ? length / 3 : null, thumbnail, quality), work, null, null, ct);
+            await ffmpeg.RunAsync(EpisodeFFmpegArgs.YouTubeThumbnail(still ?? master, still is null ? length / 3 : null, thumbnail, quality), work, null, null, ct);
             if (new FileInfo(thumbnail).Length < PublishPackage.ThumbnailMaxBytes) break;
         }
         return (upright, thumbnail);

@@ -29,7 +29,7 @@ public sealed class MovieFilm(MediaDto media)
 /// long job under way and the last thing said. The pages draw from it and ask it to act; it raises
 /// <see cref="Changed"/> whenever what they show has moved on.
 /// </summary>
-public sealed class MovieStore(MovieApi api, IJSRuntime js, AppSettings settings) : IDisposable
+public sealed class MovieStore(MovieApi api, IJSRuntime js, AppSettings settings, TasteService taste) : IDisposable
 {
     private const string LastKey = "poredomedia:movie:last";
     private CancellationTokenSource? _polling;
@@ -82,6 +82,9 @@ public sealed class MovieStore(MovieApi api, IJSRuntime js, AppSettings settings
 
     /// <summary>How much Meme-ify adds to each film of the next movie (the sliders).</summary>
     public MemeMix Mix { get; set; } = MemeMix.Default;
+
+    /// <summary>The mix was started from what this user usually picks, not the series' default.</summary>
+    public bool MixLearned { get; private set; }
 
     /// <summary>Who narrates the next movie, and how fast.</summary>
     public NarratorChoice Narrator { get; set; } = NarratorChoice.Default;
@@ -188,7 +191,11 @@ public sealed class MovieStore(MovieApi api, IJSRuntime js, AppSettings settings
         // Every series starts with a spoken roast; a kids' video starts with the crude comic one.
         var voices = Config?.RoastVoices ?? [];
         RoastVoice = show == "Kids" && voices.Contains("Comic") ? "Comic" : voices.FirstOrDefault() ?? "";
-        Mix = MemeMix.For(show);
+        // The sliders start where this user usually sets them, once enough movies are made to tell (Services/TasteService).
+        // A kids' video keeps its own clean mix.
+        var usual = MemeMix.For(show);
+        Mix = show == "Kids" ? usual : await taste.MixForAsync(usual);
+        MixLearned = Mix != usual;
         Narrator = NarratorChoice.Default;
         CrudeRoast = Mix.Crude;
         // A kids' video is the Tongtong's Toys series; a typed title stays when the kind changes.
@@ -388,12 +395,16 @@ public sealed class MovieStore(MovieApi api, IJSRuntime js, AppSettings settings
 
     public async Task StartMovieAsync(bool whole, MovieLessonRequest? request = null)
     {
-        var reply = await api.StartAsync(request ?? LessonRequest(), whole);
+        request ??= LessonRequest();
+        var reply = await api.StartAsync(request, whole);
         if (reply.Error is not null)
         {
             Say(null, reply.Error);
             return;
         }
+        // A mix the user chose (not Auto's, not a kids' video) is one they like.
+        if (whole && Config?.Memes == true && !request.Auto && Show != "Kids" && MemeMix.Parse(request.Mix) is { } used)
+            await taste.RecordMixAsync(used);
         Say(null);
         await FollowJobAsync();
     }

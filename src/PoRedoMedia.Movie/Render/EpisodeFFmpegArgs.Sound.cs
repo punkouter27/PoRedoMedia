@@ -3,7 +3,7 @@ using System.Globalization;
 namespace PoRedoMedia.Movie.Render;
 
 // Sound, and putting the finished clips together: each slot's sound, a film's own, the outro music and the join.
-public static partial class FfmpegArgs
+public static partial class EpisodeFFmpegArgs
 {
     /// <summary>A picture and its sound in one file: the picture copied as it is, the sound made AAC, ending with the shorter.</summary>
     public static IReadOnlyList<string> Mux(string picture, string sound, string output) =>

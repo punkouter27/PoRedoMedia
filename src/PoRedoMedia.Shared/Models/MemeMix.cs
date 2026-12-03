@@ -68,7 +68,7 @@ public sealed record MemeMix(
 
     /// <summary>Meme-ify styles (the director's personas); "auto" is the series' own (sitcom for kids, standard otherwise).</summary>
     public static readonly (string Id, string Name)[] Styles =
-        [("auto", "Auto"), ("standard", "Internet"), ("brainrot", "Brainrot"), ("mlg", "MLG"), ("sitcom", "Sitcom"), ("drama", "Drama"), ("anime", "Anime")];
+        [("auto", "Auto"), ("standard", "Internet"), ("brainrot", "Brainrot"), ("mlg", "MLG"), ("sitcom", "Sitcom"), ("drama", "Drama"), ("anime", "Anime"), ("lynch", "David Lynch")];
 
     /// <summary>What the roast picks on most.</summary>
     public static readonly (string Id, string Name)[] Targets =

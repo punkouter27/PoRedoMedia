@@ -174,29 +174,7 @@ public static class MovieEndpoints
         group.MapPost("/{id}/undo", (string id, ClaimsPrincipal user, MovieStudios studios) => With(studios, user, id, (studio, open) => (studio.Undo(open), null)));
         group.MapPost("/{id}/redo", (string id, ClaimsPrincipal user, MovieStudios studios) => With(studios, user, id, (studio, open) => (studio.Redo(open), null)));
 
-        // A clip's words, voice and picture. These ask a service, so each takes a moment and answers when it is done.
-        group.MapPost("/{id}/clips/{clip:guid}/tier", (string id, Guid clip, string tier, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
-            WithAsync(studios, user, id, async (studio, open) => (await studio.PickTierAsync(open, clip, tier, ct), null)));
-        group.MapPost("/{id}/clips/{clip:guid}/dialogue", (string id, Guid clip, MovieEdit edit, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
-            WithAsync(studios, user, id, async (studio, open) => (await studio.SetDialogueAsync(open, clip, edit.Text ?? "", ct), null)));
-        group.MapPost("/{id}/clips/{clip:guid}/answer", (string id, Guid clip, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
-            WithAsync(studios, user, id, (studio, open) => studio.AnswerNoteAsync(open, clip, ct)));
-        group.MapPost("/{id}/clips/{clip:guid}/picture", (string id, Guid clip, bool? another, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
-            WithAsync(studios, user, id, async (studio, open) => (await studio.GeneratePictureAsync(open, clip, another == true, ct), null)));
-        group.MapPost("/{id}/clips/{clip:guid}/film", (string id, Guid clip, Guid mediaId, ClaimsPrincipal user, MovieStudios studios) =>
-            With(studios, user, id, (studio, open) => (studio.AttachFilm(open, clip, mediaId), null)));
-        group.MapPost("/{id}/clips/{clip:guid}/own-sound", (string id, Guid clip, bool on, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
-            WithAsync(studios, user, id, async (studio, open) => (await studio.SetOwnSoundAsync(open, clip, on, ct), null)));
-        group.MapPost("/{id}/clips/{clip:guid}/play", (string id, Guid clip, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
-            PlayAsync(studios, user, id, (studio, open) => studio.ClipPreviewAsync(open, clip, ct)));
-
         // The long jobs. Each starts and answers at once; its progress is read from /job.
-        group.MapPost("/{id}/voices", (string id, ClaimsPrincipal user, MovieStudios studios) => With(studios, user, id, (studio, open) => (studio.NarrateAll(open), null)));
-        group.MapGet("/{id}/pictures/estimate", (string id, bool? finals, ClaimsPrincipal user, MovieStudios studios) =>
-            studios.For(UserId.From(user)) is var studio && studio.Open(id) is { } open ? Results.Ok(studio.PictureEstimate(open, finals == true)) : Results.NotFound());
-        group.MapPost("/{id}/pictures", (string id, bool? finals, ClaimsPrincipal user, MovieStudios studios) =>
-            With(studios, user, id, (studio, open) => (studio.GenerateAll(open, finals == true), null)));
-        group.MapPost("/{id}/preview", (string id, ClaimsPrincipal user, MovieStudios studios) => With(studios, user, id, (studio, open) => (studio.BuildPreview(open), null)));
         group.MapGet("/{id}/memes/estimate", (string id, ClaimsPrincipal user, MovieStudios studios) =>
             studios.For(UserId.From(user)) is var studio && studio.Open(id) is { } open ? Results.Ok(studio.MemeEstimate(open)) : Results.NotFound());
         group.MapPost("/{id}/render", (string id, string? preset, ClaimsPrincipal user, MovieStudios studios) =>
@@ -214,26 +192,6 @@ public static class MovieEndpoints
         group.MapPost("/{id}/thumbnail", (string id, int index, ClaimsPrincipal user, MovieStudios studios) =>
             With(studios, user, id, (studio, open) => (studio.PickThumbnail(open, index), "Thumbnail saved. It goes with the video when it is uploaded.")));
 
-        group.MapPost("/{id}/teasers/suggest", (string id, ClaimsPrincipal user, MovieStudios studios) => With(studios, user, id, (studio, open) => (studio.SuggestTeasers(open), null)));
-        group.MapPut("/{id}/teasers", (string id, MovieTeasersUpdate update, ClaimsPrincipal user, MovieStudios studios) => With(studios, user, id, (_, open) =>
-        {
-            // A hook is eight words at most; the engine leaves off any more, so they are left off here too.
-            open.Teasers = [.. update.Teasers.Take(PoRedoMedia.Movie.Render.Teasers.MaxTeasers).Select(t => t with { Hook = t.Hook.Length > 80 ? t.Hook[..80] : t.Hook })];
-            return (null, null);
-        }));
-        group.MapPost("/{id}/teasers/{index:int}/play", (string id, int index, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
-            PlayAsync(studios, user, id, (studio, open) => studio.TeaserDraftAsync(open, index, ct)));
-        group.MapPost("/{id}/teasers/render", (string id, ClaimsPrincipal user, MovieStudios studios) => With(studios, user, id, (studio, open) => (studio.RenderTeasers(open), null)));
-
-        group.MapPost("/{id}/music", async (string id, string name, HttpRequest request, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
-        {
-            if (MovieStudio.Accepts("music", name) is { } refusal) return Refused(refusal);
-            var studio = studios.For(UserId.From(user));
-            if (studio.Open(id) is not { } open) return Results.NotFound();
-            return await ReceiveAsync(request, name, MaxSoundBytes, file => studio.SetMusic(open, file, name) is { } problem
-                ? Refused(problem)
-                : Results.Ok(new MovieReply(studio.ToDto(open), "Music added. It plays over the outro at the end, from the next preview or render.")), ct);
-        });
         group.MapGet("/{id}/unused", (string id, ClaimsPrincipal user, MovieStudios studios) =>
         {
             var studio = studios.For(UserId.From(user));
@@ -352,17 +310,9 @@ public static class MovieEndpoints
         }
     }
 
-    private static async Task<IResult> PlayAsync(MovieStudios studios, ClaimsPrincipal user, string id, Func<MovieStudio, OpenMovie, Task<(string? Url, string? Error)>> make)
-    {
-        var studio = studios.For(UserId.From(user));
-        if (studio.Open(id) is not { } open) return Results.NotFound();
-        var (url, error) = await make(studio, open);
-        return Results.Ok(new MovieReply(studio.ToDto(open), Error: error, Url: url));
-    }
-
     private static async Task<IResult> Drawn(MovieStudio studio, Func<MovieStudio, Task<string>> draw)
     {
-        if (!studio.Engine.FfmpegAvailable) return Refused("FFmpeg is needed to draw the intro, and it was not found on this server.");
+        if (!studio.Engine.FFmpegAvailable) return Refused("FFmpeg is needed to draw the intro, and it was not found on this server.");
         try
         {
             return Results.Ok(new MovieReply(null, Url: await draw(studio)));
@@ -412,7 +362,7 @@ public static class MovieEndpoints
 
         var visuals = engine.VisualsFor(engine.Root, engine.Root, Quality.Medium, new MockScriptWriter());
         return new MovieConfigDto(
-            engine.FfmpegAvailable, engine.ScriptLive, engine.VoiceLive, engine.PicturesAvailable, engine.PicturesAvailable && ImageModels.HasQuality(engine.ImageModel), engine.YouTubeAvailable,
+            engine.FFmpegAvailable, engine.ScriptLive, engine.VoiceLive, engine.PicturesAvailable, engine.PicturesAvailable && ImageModels.HasQuality(engine.ImageModel), engine.YouTubeAvailable,
             [
                 new("General", "General", "A movie about anything: a trip, a project, a party, a pet. A plain, friendly voice-over tells it.", Structures(Show.General),
                     "What the movie is about", "Our weekend building the treehouse", "Moments not to miss (optional)", "The ladder slipping, and the first climb up", false),

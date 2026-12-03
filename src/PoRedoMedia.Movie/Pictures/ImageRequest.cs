@@ -7,15 +7,6 @@ public enum Quality { Low, Medium, High }
 /// <param name="Transparent">Nothing behind the subject, so the picture can be laid over another.</param>
 public sealed record ImageRequest(string Prompt, string? ReferencePath, string Size = "1536x1024", Quality Quality = Quality.Medium, bool Transparent = false);
 
-/// <summary>The picture service would not draw what was described. Another picture of the same idea may be drawn where this one was not.</summary>
-/// <param name="flagged">What it objected to and how strongly, for example "violence: medium"; null when it did not say.</param>
-/// <param name="said">The service's own words, when it gave any.</param>
-public sealed class PictureDeclinedException(string? flagged, string? said = null)
-    : InvalidOperationException($"The picture service would not draw this{(flagged is null ? "" : $" ({flagged})")}. {(said is null ? "" : said + " ")}Describe the picture another way, or choose another picture type for the clip.")
-{
-    public string? Flagged { get; } = flagged;
-}
-
 /// <summary>
 /// What the picture models on offer can and cannot do. Only GPT-image takes a quality and draws on a see-through
 /// background; FLUX.1 Kontext and Gemini do neither.

@@ -3,6 +3,7 @@ bin/
 obj/
 publish/
 *.user
+*.Backup.tmp
 .vs/
 .idea/
 TestResults/
@@ -24,7 +25,7 @@ secrets.json
 *.mp4
 *.mov
 *.webm
-scripts/meme-sounds/*.mp3
+src/PoRedoMedia.Api/Assets/meme-sounds/*.mp3
 playwright-report/
 test-results/
 

@@ -8,6 +8,7 @@
 @inject DialogService Dialogs
 @inject IJSRuntime JS
 @inject RunApi Runs
+@inject MediaApi Media
 
 @if (Store.Config is { } config)
 {
@@ -163,6 +164,10 @@
             <MovieRoastOptions Voices="config.RoastVoices" Voice="@Store.RoastVoice" VoiceChanged="@(v => { Store.RoastVoice = v; Store.Notify(); })"
                                Mix="@Store.Mix" MixChanged="@(mix => { Store.Mix = mix; Store.CrudeRoast = mix.Crude; Store.Notify(); })" Defaults="@MemeMix.For(Store.Show)"
                                Narrator="@Store.Narrator" NarratorChanged="@(n => { Store.Narrator = n; Store.Notify(); })" Disabled="Store.IsWorking" IdPrefix="mv-films-roast" />
+            @if (Store.MixLearned)
+            {
+                <p class="mv-quiet">The sliders start where you usually set them, learned from the movies you make.</p>
+            }
         }
 
         <div class="mv-pinned">
@@ -232,7 +237,27 @@
     private bool _adding;
     private readonly HashSet<Guid> _options = [];
 
+    /// <summary>A Library video to add on arrival (Create Movie's <c>?film=</c>).</summary>
+    [Parameter] public Guid? Film { get; set; }
+
+    /// <summary>Raised once <see cref="Film"/> has been dealt with, added or refused.</summary>
+    [Parameter] public EventCallback FilmAdded { get; set; }
+
+    private Guid? _took;
+
     protected override void OnInitialized() => Store.Changed += OnChanged;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Film is not { } id || _took == id)
+            return;
+        _took = id;
+        if (await Media.GetAsync(id) is { } media)
+            AddFilm(media);
+        else
+            Store.Say(null, "That video is no longer in your Library.");
+        await FilmAdded.InvokeAsync();
+    }
 
     private void OnChanged()
     {

@@ -1,7 +1,6 @@
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.SignalR.Client;
-using Microsoft.Extensions.DependencyInjection;
 using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.Client.Services;
@@ -30,9 +29,6 @@ public sealed class RunApi(HttpClient http, NavigationManager navigation)
     public async Task<List<RunDto>> ListAsync() => await http.GetFromJsonAsync("api/runs", WireJson.Default.ListRunDto) ?? [];
 
     public Task<QuotaStatusDto?> GetQuotaAsync() => http.GetFromJsonAsync("api/quota", WireJson.Default.QuotaStatusDto);
-
-    public async Task<List<MemeTemplateDto>> GetMemeTemplatesAsync() =>
-        await http.GetFromJsonAsync("api/meme-templates", WireJson.Default.ListMemeTemplateDto) ?? [];
 
     public async Task<List<string>> GetBulkPromptsAsync() =>
         await http.GetFromJsonAsync("api/bulk-prompts", WireJson.Default.ListString) ?? [];

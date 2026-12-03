@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
-using PoRedoMedia.Shared.Enums;
 using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.Api.Features.Sharing;

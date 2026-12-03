@@ -8,7 +8,7 @@ public sealed record Brand(SeriesKit Kit, string Folder)
 }
 
 /// <summary>Turns an episode into narration files and a finished video inside the episode folder.</summary>
-public sealed partial class EpisodeBuilder(INarrator narrator, FfmpegRunner ffmpeg)
+public sealed partial class EpisodeBuilder(INarrator narrator, FFmpegRunner ffmpeg)
 {
     public static readonly IReadOnlyList<string> VideoExtensions = [".mp4", ".mov", ".mkv", ".webm", ".avi"];
     private static readonly ExportPreset Draft = new(640, 360, 30);
@@ -65,7 +65,7 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FfmpegRunner ffmp
         var poster = Clip.PosterFor(videoPath);
         // From the middle: past any fade up from black, and for an animation after it has begun to build.
         var length = await ffmpeg.ProbeDurationAsync(videoPath, ct);
-        await ffmpeg.RunAsync(FfmpegArgs.Still(videoPath, length / 2, 640, poster), Path.GetDirectoryName(Path.GetFullPath(videoPath))!, null, null, ct);
+        await ffmpeg.RunAsync(EpisodeFFmpegArgs.Still(videoPath, length / 2, 640, poster), Path.GetDirectoryName(Path.GetFullPath(videoPath))!, null, null, ct);
         return poster;
     }
 
@@ -82,7 +82,7 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FfmpegRunner ffmp
             CopyTitleFont(work);
             await File.WriteAllTextAsync(Path.Combine(work, "label.txt"), label, ct);
             var partial = Path.Combine(work, "moment.mp4");
-            await ffmpeg.RunAsync(FfmpegArgs.Moment(film, await HasSoundAsync(film, ct), start, length, "label.txt", slowdown, partial), work, length * Math.Max(1, slowdown), null, ct);
+            await ffmpeg.RunAsync(EpisodeFFmpegArgs.Moment(film, await HasSoundAsync(film, ct), start, length, "label.txt", slowdown, partial), work, length * Math.Max(1, slowdown), null, ct);
             Files.EnsureFolderFor(output);
             File.Move(partial, output, overwrite: true);
             return output;
@@ -168,7 +168,7 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FfmpegRunner ffmp
         var narration = await NarrateClipAsync(episode.Clips[index], folder, ct);
         // The picture runs its slot in the preview: the crossfade into the next sound shortens every clip but the very last.
         var last = index == episode.Clips.Count - 1 && Bookends(brand) is null;
-        var slot = new Slot(TimeSpan.Zero, last ? narration.Duration : narration.Duration - FfmpegArgs.AudioCrossfade);
+        var slot = new Slot(TimeSpan.Zero, last ? narration.Duration : narration.Duration - EpisodeFFmpegArgs.AudioCrossfade);
         var work = Files.NewScratchFolder("clip");
         var cache = new MediaCache(ClipCacheFolder);
         try
@@ -176,7 +176,7 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FfmpegRunner ffmp
             CopyTitleFont(work);
             var picture = (await DrawClipsAsync(episode, _ => slot, Draft, false, brand, [index], work, cache, null, ct))[index]!;
             return await cache.GetOrCreateAsync(["clip with its sound", picture, narration.AudioPath], ".mp4", scratch =>
-                ffmpeg.RunAsync(FfmpegArgs.Mux(picture, narration.AudioPath, scratch), work, null, null, ct));
+                ffmpeg.RunAsync(EpisodeFFmpegArgs.Mux(picture, narration.AudioPath, scratch), work, null, null, ct));
         }
         finally
         {
@@ -197,14 +197,6 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FfmpegRunner ffmp
         {
             // Leftover scratch in the temp folder is harmless, and swept at the next launch; it must not turn finished work into an error.
         }
-    }
-
-    /// <summary>Small, fast render, without the section straps.</summary>
-    public async Task<Preview> PreviewAsync(Episode episode, string folder, Brand? brand, IProgress<RenderProgress>? progress, CancellationToken ct)
-    {
-        var output = Path.Combine(folder, "export", "preview.mp4");
-        var (marks, _) = await RenderAsync(episode, folder, Draft, straps: false, brand, output, progress, ct);
-        return new Preview(output, marks);
     }
 
     private async Task<(IReadOnlyList<ClipMark> Marks, TimeSpan End)> RenderAsync(
@@ -233,7 +225,7 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FfmpegRunner ffmp
             var first = ends is null ? 0 : 1;
             List<Narration> sounds = ends is null ? [.. narrations]
                 : [await BookendSoundAsync(true, ends, null, work, cache, ct), .. narrations, await BookendSoundAsync(false, ends, episode.MusicPath, work, cache, ct)];
-            var slots = FfmpegArgs.Timeline([.. sounds.Select(n => n.Duration)]);
+            var slots = EpisodeFFmpegArgs.Timeline([.. sounds.Select(n => n.Duration)]);
 
             CopyTitleFont(work);
             var pictures = await DrawClipsAsync(episode, i => slots[i + first], preset, straps, brand, [.. Enumerable.Range(0, count)], work, cache,
@@ -243,7 +235,7 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FfmpegRunner ffmp
             List<string> joined = ends is null ? [.. pictures.OfType<string>()]
                 : [await BookendPictureAsync(true, ends, episode, preset, slots[0].VideoLength, work, cache, ct), .. pictures.OfType<string>(),
                     await BookendPictureAsync(false, ends, episode, preset, slots[^1].VideoLength, work, cache, ct)];
-            await File.WriteAllTextAsync(Path.Combine(work, "clips.txt"), FfmpegArgs.ClipList(joined), ct);
+            await File.WriteAllTextAsync(Path.Combine(work, "clips.txt"), EpisodeFFmpegArgs.ClipList(joined), ct);
             var total = slots[^1].Start + slots[^1].VideoLength;
             const string Joining = "Joining the clips and levelling the sound";
             var joinProgress = progress is null ? null : new Relay<double>(p => progress.Report(new RenderProgress(Joining, VoiceShare + DrawShare + (1 - VoiceShare - DrawShare) * p)));
@@ -257,7 +249,7 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FfmpegRunner ffmp
             // The music bed runs under the clips alone: from the first clip's start to the last clip's end.
             (TimeSpan, TimeSpan)? bedSpan = episode.BedPath is { } bed && File.Exists(bed) && count > 0
                 ? (slots[first].Start, slots[count - 1 + first].Start + slots[count - 1 + first].VideoLength) : null;
-            await ffmpeg.RunAsync(FfmpegArgs.Join("clips.txt", [.. sounds.Select(n => n.AudioPath)], partial, cuts.Count > 0 ? "whoosh.wav" : null, cuts,
+            await ffmpeg.RunAsync(EpisodeFFmpegArgs.Join("clips.txt", [.. sounds.Select(n => n.AudioPath)], partial, cuts.Count > 0 ? "whoosh.wav" : null, cuts,
                 bedSpan is null ? null : episode.BedPath, bedSpan), work, total, joinProgress, ct);
 
             Files.ReplaceInUse(partial, output); // the last copy may be playing in the preview
@@ -340,9 +332,9 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FfmpegRunner ffmp
             }
             // The camera move comes from the clip itself, so a clip keeps its move when the order changes.
             IReadOnlyList<string> Args(string to) =>
-                panels.Count == 2 && clip.Visual.Kind == VisualKind.Parallax ? FfmpegArgs.ParallaxVideo(panels[0], panels[1], slot.VideoLength, preset, to, strapFile, polish)
-                : panels.Count > 1 ? FfmpegArgs.PanelsVideo(panels, slot.VideoLength, preset, to, strapFile, polish)
-                : FfmpegArgs.ClipVideo(source, input, slot.VideoLength, preset, to, strapFile, clip.Id.ToByteArray()[0] % 4, eye, polish);
+                panels.Count == 2 && clip.Visual.Kind == VisualKind.Parallax ? EpisodeFFmpegArgs.ParallaxVideo(panels[0], panels[1], slot.VideoLength, preset, to, strapFile, polish)
+                : panels.Count > 1 ? EpisodeFFmpegArgs.PanelsVideo(panels, slot.VideoLength, preset, to, strapFile, polish)
+                : EpisodeFFmpegArgs.ClipVideo(source, input, slot.VideoLength, preset, to, strapFile, clip.Id.ToByteArray()[0] % 4, eye, polish);
             // The scratch files are named for the clip's place in the order; that is taken out so a moved clip is still found.
             var command = string.Join('\n', Args("clip.mp4")).Replace($"_{i:00}.", "_.");
 

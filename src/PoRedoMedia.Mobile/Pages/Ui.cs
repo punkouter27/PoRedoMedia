@@ -139,30 +139,6 @@ public static class Ui
         return toggle;
     }
 
-    /// <summary>A row of buttons acting as tabs; returns the bar and lets the caller pick a page.</summary>
-    public static HorizontalStackLayout Tabs(IReadOnlyList<string> names, string selected, Action<string> pick)
-    {
-        HorizontalStackLayout bar = new() { Spacing = 6 };
-        foreach (string name in names)
-        {
-            bool on = name == selected;
-            Button tab = new()
-            {
-                Text = name,
-                Padding = new Thickness(12, 4),
-                BackgroundColor = on ? Accent : Colors.Transparent,
-                TextColor = on ? Colors.White : Accent,
-                BorderColor = Accent,
-                BorderWidth = 1,
-                CornerRadius = 16,
-            };
-            tab.Clicked += (_, _) => pick(name);
-            bar.Add(tab);
-        }
-
-        return bar;
-    }
-
     public static async Task Toast(string message)
     {
         if (Application.Current?.Windows is { Count: > 0 } windows && windows[0].Page is { } page)

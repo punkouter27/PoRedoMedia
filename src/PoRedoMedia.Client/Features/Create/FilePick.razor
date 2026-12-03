@@ -12,7 +12,9 @@
 </label>
 
 @code {
-    public const string MediaTypes = ".jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.webm";
+    public const string ImageTypes = ".jpg,.jpeg,.png,.webp,.gif";
+
+    public const string MediaTypes = ImageTypes + ",.mp4,.mov,.webm";
 
     [Parameter, EditorRequired] public string Text { get; set; } = "";
     [Parameter] public string Accept { get; set; } = MediaTypes;

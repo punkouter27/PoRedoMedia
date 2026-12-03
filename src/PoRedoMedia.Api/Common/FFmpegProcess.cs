@@ -28,14 +28,20 @@ public sealed partial class FFmpegProcess
     public FFmpegProcess(IConfiguration configuration, ILogger<FFmpegProcess> logger)
     {
         _logger = logger;
-        // An empty setting counts as unset, so it falls through to the bundled copy and then PATH.
-        _binPath = configuration["FFmpegBinPath"] is { Length: > 0 } configured ? configured : ResolveBundledBinPath();
+        _binPath = BinDir(configuration);
         if (!string.IsNullOrWhiteSpace(_binPath))
         {
             _logger.LogInformation("ffmpeg: using FFmpegBinPath = {Path}", _binPath);
             EnsureExecutable(_binPath);
         }
     }
+
+    /// <summary>
+    /// The folder FFmpeg is run from, the one lookup every render shares (Create Movie's included): the configured
+    /// <c>FFmpegBinPath</c>, else the copy shipped beside the app, else null for PATH. An empty setting counts as unset.
+    /// </summary>
+    public static string? BinDir(IConfiguration configuration) =>
+        configuration["FFmpegBinPath"] is { Length: > 0 } configured ? configured : ResolveBundledBinPath();
 
     public Task<int> RunAsync(string args, MediaId mediaId, CancellationToken cancellationToken) =>
         RunAsync(args, mediaId.ToString(), cancellationToken);
@@ -242,7 +248,7 @@ public sealed partial class FFmpegProcess
     /// Locates the static ffmpeg/ffprobe bundled into the publish output under <c>ffmpeg/</c>.
     /// The ZIP deploy ships those binaries precisely so the app does not need a container image
     /// with ffmpeg installed system-wide. Returns null when the directory is absent (dev machines and the Docker image both
-    /// have ffmpeg on PATH), leaving the bare-name lookup in <see cref="BuildPsi"/> in charge.
+    /// have ffmpeg on PATH), leaving the bare-name lookup in <c>BuildPsi</c> in charge.
     /// </summary>
     private static string? ResolveBundledBinPath()
     {

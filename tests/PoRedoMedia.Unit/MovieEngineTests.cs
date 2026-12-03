@@ -43,7 +43,7 @@ public sealed class MovieEngineTests
         [
             ScriptSchemas.OutlineSystem(kinds, Show.General), ScriptSchemas.ClipSystem(Show.General), ScriptSchemas.TierSystem(Show.General),
             ScriptSchemas.ReviseSystem(Show.General), ScriptSchemas.WatchSystem(Show.General), ScriptSchemas.RewriteSystem(Show.General),
-            ScriptSchemas.TeasersSystem(Show.General), ScriptSchemas.ShotsSystem(Show.General), ScriptSchemas.PublishSystem(Show.General),
+            ScriptSchemas.ShotsSystem(Show.General), ScriptSchemas.PublishSystem(Show.General),
         ];
         Assert.All(prompts, prompt =>
         {
@@ -217,9 +217,9 @@ public sealed class MovieEngineTests
     public void Only_the_beats_strap_is_drawn_over_a_clip_with_a_font_that_is_there_and_the_sign_in_page_is_googles_own()
     {
         // FFmpeg is handed the font by file, from the working folder: a server has none installed to look up by name.
-        var args = FfmpegArgs.ClipVideo(ClipSource.Image, "picture.png", TimeSpan.FromSeconds(5), ExportPreset.Hd30, "out.mp4", "strap.ass");
+        var args = EpisodeFFmpegArgs.ClipVideo(ClipSource.Image, "picture.png", TimeSpan.FromSeconds(5), ExportPreset.Hd30, "out.mp4", "strap.ass");
         Assert.Contains(args, arg => arg.Contains("ass=strap.ass:fontsdir=."));
-        Assert.DoesNotContain(FfmpegArgs.ClipVideo(ClipSource.Image, "picture.png", TimeSpan.FromSeconds(5), ExportPreset.Hd30, "out.mp4"), arg => arg.Contains("ass="));
+        Assert.DoesNotContain(EpisodeFFmpegArgs.ClipVideo(ClipSource.Image, "picture.png", TimeSpan.FromSeconds(5), ExportPreset.Hd30, "out.mp4"), arg => arg.Contains("ass="));
         // The strap file holds the beat's name and nothing else: no captions of what is said (removed 2026-11-17).
         var strap = AssStrap.Build("#FF5CA8", portrait: false, "Fail");
         Assert.Single(strap.Split('\n'), line => line.StartsWith("Dialogue:", StringComparison.Ordinal));

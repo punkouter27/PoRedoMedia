@@ -1,11 +1,10 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Net.Http.Json;
 using System.Security;
 using System.Text;
 using System.Text.Json;
-using PoRedoMedia.Api.Common.Ai;
 using OpenAI.Chat;
+using PoRedoMedia.Api.Common.Ai;
 using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.Api.Features.Video;
@@ -83,7 +82,7 @@ public sealed partial class RoastService : IVideoRoast, IDisposable
         Target: what people DO in the clip — their choices, their skill, their timing, their taste, the situation they got themselves into.
         Never: slurs; jokes about race, ethnicity, religion, gender, sexuality, disability or body size; sexual remarks about a person; threats or wishing harm. If a moment shows a child, roast the situation or the adults, not the child.
 
-        {{InsultRule(mix)}}
+        {{InsultRule(mix)}}{{LynchRule(mix)}}
         Each joke: one or two sentences, at most 14 words, written to be said aloud. No emoji, no hashtags, no stage directions, no quotation marks.
         Spread the jokes across the clip, in time order, at most one per moment. Skip moments with nothing to mock.
         Go for the most specific detail of each moment: the exact thing done, held or said, not a general remark about it.
@@ -91,6 +90,11 @@ public sealed partial class RoastService : IVideoRoast, IDisposable
         For every joke also write an alternative: a second, different joke for the same moment, from another angle.
         Answer {"jokes":[{"moment": <index of the moment>, "text": "<the joke>", "alternative": "<another joke>"}]}.
         """;
+
+    /// <summary>The David Lynch style: the heckler as a figure from a dream, the burns as calm riddles.</summary>
+    internal static string LynchRule(MemeMix mix) => mix.Style == "lynch"
+        ? "\nVoice: a heckler out of a David Lynch dream: slow, deadpan, eerily calm, as if it knows something terrible. Burns come as cryptic riddles and unsettling non-sequiturs about the ordinary (coffee, pie, a humming light, a curtain), yet each one still clearly lands on what the person did."
+        : "";
 
     internal static string PromptFor(bool crude) => PromptFor(MemeMix.FromCrude(crude));
 

@@ -18,7 +18,7 @@ public sealed class CreateImageUiTests : UiTestBase
     public async Task Picking_an_image_ticking_meme_caption_and_running_shows_the_result()
     {
         var page = await SignedInPageAsync("/");
-        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Choose a photo or a video" })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Choose a photo" })).ToBeVisibleAsync(new() { Timeout = 30_000 });
 
         await page.SetInputFilesAsync("input[type=file]", new FilePayload { Name = "beach.png", MimeType = "image/png", Buffer = await PngAsync(page) });
 

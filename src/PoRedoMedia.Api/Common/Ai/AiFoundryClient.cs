@@ -3,7 +3,6 @@ using System.ClientModel.Primitives;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using OpenAI;
-using OpenAI.Audio;
 using OpenAI.Chat;
 using PoRedoMedia.Api.Common.Ai;
 

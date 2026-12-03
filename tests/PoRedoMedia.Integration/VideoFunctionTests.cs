@@ -1,14 +1,8 @@
-using System.Diagnostics;
 using System.Net;
-using System.Net.Http.Json;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using PoRedoMedia.Api.Common;
-using PoRedoMedia.Api.Features.Video;
 using PoRedoMedia.Api.Features.Render;
-using PoRedoMedia.Api.Features.Sharing;
+using PoRedoMedia.Api.Features.Video;
 using PoRedoMedia.Shared.Enums;
 using PoRedoMedia.Shared.Models;
 

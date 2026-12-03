@@ -6,8 +6,8 @@
 @inject RunTracker Tracker
 @inject AppConfigService Config
 @inject SessionCostService Cost
+@inject TasteService Taste
 @inject LocalAiService LocalAi
-@inject UiStore Store
 @inject AppSettings Settings
 @inject Shortcuts Keys
 @inject NotificationService Notifications
@@ -59,12 +59,20 @@
                     }
 
                     @* What to do on one side, how to do it on the other, once the screen is wide enough. *@
+                    @if (Suggestion is { } next)
+                    {
+                        @* The functions this user tends to run next, learned in this browser (Services/TasteService). *@
+                        <div class="create-suggest">
+                            <RadzenButton Icon="auto_awesome" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => OnFunctionsChanged(next))"
+                                          Text="@($"Your usual next: {string.Join(" then ", next.Select(FunctionStack.Label))}")" />
+                        </div>
+                    }
                     <div class="create-compose">
                         <div class="create-pick">
                             <FunctionPicker Kind="_source.Kind" Value="_functions" ValueChanged="OnFunctionsChanged" Available="_available" />
                         </div>
                         <div class="create-options">
-                            <FunctionOptions Functions="_functions" Options="_options" RoastVoices="_roastVoices" Duration="_source.DurationSeconds" Changed="StateHasChanged" />
+                            <FunctionOptions Functions="_functions" Options="_options" Changed="StateHasChanged" />
                             @if (_functions.Count == 0)
                             {
                                 <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0 create-hint">Tick one or more functions. Their settings appear here.</RadzenText>
@@ -120,12 +128,6 @@
 </PageBoundary>
 
 @code {
-    /// <summary>Options worth carrying from one run to the next. Text typed for one picture is not.</summary>
-    private static readonly string[] Remembered =
-    [
-        RunOptions.VideoAspect, RunOptions.VideoPersona, RunOptions.VideoRoastVoice,
-    ];
-
     /// <summary>A gallery item to start from, set by "Use as source".</summary>
     [SupplyParameterFromQuery] public Guid? Source { get; set; }
 
@@ -139,9 +141,7 @@
     private IReadOnlyList<MediaFunction> _functions = [];
     private Dictionary<string, string> _options = [];
     private IReadOnlyCollection<MediaFunction> _available = [];
-    private IReadOnlyList<string> _roastVoices = [];
     private AiPricingDto _pricing = new(0, 0, 0, 0, 0);
-    private Dictionary<string, string> _lastOptions = [];
     private string? _localStatus;
     private QuotaStatusDto? _quota;
     private TrackedRun? _run;
@@ -152,6 +152,10 @@
     private Guid? _openedSource;
     private Guid? _cancelling;
     private IDisposable? _keys;
+
+    /// <summary>What to offer before anything is ticked: the user's likely next run, when the taste model is sure of it.</summary>
+    private IReadOnlyList<MediaFunction>? Suggestion =>
+        _source is not null && _functions.Count == 0 ? Taste.SuggestNext(_source.Kind, _available) : null;
 
     private int Step => _run is not null ? 3 : _source is not null ? 2 : 1;
 
@@ -177,10 +181,9 @@
 
         var config = await Config.GetAsync();
         _available = config?.AvailableFunctions ?? [];
-        _roastVoices = config?.RoastVoices ?? [];
         _pricing = config?.Pricing ?? _pricing;
         _quota = await Runs.GetQuotaAsync();
-        _lastOptions = await Store.ReadAsync(UiStore.LastOptions, WireJson.Default.DictionaryStringString) ?? [];
+        await Taste.LoadAsync();
         if (Settings[AppSettings.OnDeviceAi])
             _deviceReady = await LocalAi.IsVisionReadyAsync();
     }
@@ -222,8 +225,14 @@
 
     private Task PickAsync(MediaDto media)
     {
-        (_source, _functions, _run, _problem) = (media, [], null, null);
-        _options = _lastOptions.Where(o => Remembered.Contains(o.Key)).ToDictionary(o => o.Key, o => o.Value);
+        // Videos are made into movies now: one dropped, pasted, shared or picked from the Library goes on as a film.
+        if (media.Kind == MediaKind.Video)
+        {
+            Navigation.NavigateTo($"movie?film={media.Id}");
+            return Task.CompletedTask;
+        }
+
+        (_source, _functions, _options, _run, _problem) = (media, [], [], null, null);
         return Task.CompletedTask;
     }
 
@@ -293,10 +302,8 @@
                 return;
 
             Cost.Add(estimate);
+            await Taste.RecordRunAsync(_functions);
             await JS.InvokeVoidAsync("poSfx.play", "start");
-            foreach (var option in _options.Where(o => Remembered.Contains(o.Key)))
-                _lastOptions[option.Key] = option.Value;
-            await Store.WriteAsync(UiStore.LastOptions, _lastOptions, WireJson.Default.DictionaryStringString);
 
             _run = Tracker.Track(started);
             // The run is in the address from here on: a refresh, or the tray, comes back to it.

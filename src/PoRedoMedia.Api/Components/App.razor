@@ -30,28 +30,19 @@
     <script src="_content/Radzen.Blazor/Radzen.Blazor.js" defer></script>
     <script src="js/browser-actions.js" defer></script>
     @* The effects layer first: everything after it asks it whether effects run. Deferred scripts
-       execute in document order without blocking HTML parsing or Blazor WASM boot. *@
+       execute in document order without blocking HTML parsing or Blazor WASM boot. Scripts only one screen uses
+       (the run reactor and morph, the roast stage, Create Movie's keys, media shaders) load when that screen first
+       needs them (Client/Services/Scripts.cs). *@
     <script src="js/fx/fx-core.js" defer></script>
     <script src="js/sfx.js" defer></script>
     <script src="js/audio-mix.js" defer></script>
     <script src="js/audio/ui-feedback.js" defer></script>
     <script src="js/backdrop.js" defer></script>
     <script src="js/fx/fluid.js" defer></script>
-    <script src="js/fx/particles.js" defer></script>
-    <script src="js/fx/nebula-stage.js" defer></script>
-    <script src="js/fx/media-shaders.js" defer></script>
-    <script src="js/fx/dissolve.js" defer></script>
-    <script src="js/fx/morph.js" defer></script>
-    <script src="js/fx/reactor.js" defer></script>
     <script src="js/fx/confetti.js" defer></script>
-    <script src="js/fx/concert.js" defer></script>
     <script src="js/fx/waveform.js" defer></script>
-    <script src="js/fx/tilt.js" defer></script>
-    <script src="js/roast-stage.js" defer></script>
-    <script src="js/movie.js" defer></script>
     <script src="js/local-ai/local-ai-interop.js" defer></script>
     <script src="js/local-ai/device-tasks.js" defer></script>
-    <script src="js/local-ai/ai-enhancements.js" defer></script>
     <script>
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
     </script>

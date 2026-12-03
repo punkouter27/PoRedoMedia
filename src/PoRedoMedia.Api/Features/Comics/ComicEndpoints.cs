@@ -2,7 +2,6 @@ using System.Security.Claims;
 using FluentValidation;
 using PoRedoMedia.Api.Common.Ai;
 using PoRedoMedia.Shared.Models;
-using PoRedoMedia.Shared.Validation;
 
 namespace PoRedoMedia.Api.Features.Comics;
 

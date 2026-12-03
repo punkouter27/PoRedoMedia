@@ -140,11 +140,31 @@ public sealed class ComicTests
         Assert.Contains("-t 3.25 ", video); // the stills' total, and never "3,25"
         Assert.Contains("[0:v][1:v]concat=n=2:v=1:a=0", video);
         Assert.Contains("[2:a]apad[a]", video);
+        // The panel holds still: a push-in shook and crept upward (zoompan rounds its crop to whole pixels).
+        Assert.DoesNotContain("zoompan", video);
+        Assert.Contains("scale=1080:1080", video);
         // The bare picture holds for the lead, each part for itself and the gap, the last to the panel's end.
         Assert.Equal([0.5, 2.35, 3.15], FFmpegArgs.ComicStillSeconds([2.0, 1.5], 0.5, 0.35, 6.0).Select(t => Math.Round(t, 2)));
         Assert.Equal([4.0], FFmpegArgs.ComicStillSeconds([], 0.5, 0.35, 4.0));
         Assert.Equal("file 'it'\\''s/clip.mp4'\n", FFmpegArgs.ComicConcatList(["it's/clip.mp4"]));
         Assert.DoesNotContain("-stream_loop", FFmpegArgs.ComicJoinArgs("l.txt", null, 10, "o.mp4"));
         Assert.Contains("afade=t=out:st=8.5:d=1.5", FFmpegArgs.ComicJoinArgs("l.txt", "m.mp3", 10, "o.mp4"));
+    }
+
+    [Fact]
+    public void The_David_Lynch_style_sets_the_tone_the_look_and_the_heckler()
+    {
+        var lynch = ComicOptions.From(new ComicRequest("A: hi\nB: bye", (ComicRequest.DefaultMix with { Style = "lynch" }).Encode()));
+
+        Assert.True(lynch.Lynch);
+        Assert.Contains("David Lynch", lynch.Tone);
+        Assert.Contains("red velvet curtains", lynch.ArtStyle);
+        Assert.Contains("dream", lynch.HecklerDelivery);
+        Assert.Contains("David Lynch dream", lynch.HecklerBrief(ComicScript.MaxPanels));
+
+        // Other styles leave the look to the writer and the heckler in the comedy club.
+        Assert.Null(ComicOptions.Default.ArtStyle);
+        Assert.Contains("comedy club", ComicOptions.Default.HecklerDelivery);
+        Assert.DoesNotContain("Lynch", ComicOptions.Default.HecklerBrief(ComicScript.MaxPanels));
     }
 }

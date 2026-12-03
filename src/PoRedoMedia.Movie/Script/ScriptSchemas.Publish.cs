@@ -45,24 +45,6 @@ internal static partial class ScriptSchemas
         { "type": "object", "properties": { "dialogue": { "type": "string" } }, "required": ["dialogue"], "additionalProperties": false }
         """;
 
-    public static string TeasersSystem(Show show = Show.Robot) => $"""
-        You cut teasers for other video sites from a finished episode of {Of(show).SeriesAbout}.
-        Each teaser is ten seconds long, upright, and makes someone want to watch the whole episode. The clips are
-        numbered and timed. Give three teasers, each different:
-        - hook: a line of at most eight words shown over the whole teaser. Plain and specific, no hashtags.
-        - moments: one to three stretches of the episode, in the order they play, adding up to ten seconds: each with
-          its clip number, where in that clip it starts (seconds from the clip's start) and how long it runs.
-        {Of(show).TeaserPrefer} Where a film
-        says what was seen in it second by second, start its moment a little before the telling second. Use only what
-        the script says happens.
-
-        {Fence}
-        """;
-
-    public const string Teasers = """
-        { "type": "object", "properties": { "teasers": { "type": "array", "items": { "type": "object", "properties": { "hook": { "type": "string" }, "moments": { "type": "array", "items": { "type": "object", "properties": { "clip": { "type": "integer" }, "start": { "type": "number" }, "length": { "type": "number" } }, "required": ["clip", "start", "length"], "additionalProperties": false } } }, "required": ["hook", "moments"], "additionalProperties": false } } }, "required": ["teasers"], "additionalProperties": false }
-        """;
-
     /// <summary>Plans what to film for a lesson, before it is filmed.</summary>
     public static string ShotsSystem(Show show = Show.Robot) => show switch { Show.Kids => KidsShotsSystem, Show.General => GeneralShotsSystem, _ => RobotShotsSystem };
 

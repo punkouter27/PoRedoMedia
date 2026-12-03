@@ -124,8 +124,8 @@ All run from the repo root and checked on 2026-11-21 (.NET SDK 10.0.403 via `glo
 |---|---|---|
 | Format | `dotnet format PoRedoMedia.slnx --verify-no-changes` | — |
 | Build | `dotnet build PoRedoMedia.slnx -c Release` | warnings are errors |
-| Unit (117) | `dotnet test tests/PoRedoMedia.Unit -c Release --no-build` | nothing |
-| Integration (50) | `dotnet test tests/PoRedoMedia.Integration -c Release --no-build` | Docker (Testcontainers Azurite) and ffmpeg on PATH for 11 video tests; each skips with a "Skipped: …" message when missing. Any static ffmpeg build works (e.g. the gyan.dev "essentials" zip, its `bin` put first on PATH for the shell that runs the tests and the app) |
+| Unit (153) | `dotnet test tests/PoRedoMedia.Unit -c Release --no-build` | nothing |
+| Integration (52) | `dotnet test tests/PoRedoMedia.Integration -c Release --no-build` | Docker (Testcontainers Azurite) and ffmpeg on PATH for 11 video tests; each skips with a "Skipped: …" message when missing. Any static ffmpeg build works (e.g. the gyan.dev "essentials" zip, its `bin` put first on PATH for the shell that runs the tests and the app) |
 | E2E API (13) | `dotnet test tests/PoRedoMedia.E2EAPI -c Release --no-build` | nothing (in-process host, mock AI) |
 | E2E UI (19) | `pwsh scripts/run-e2e.ps1 [-Filter <name>] [-FetchFFmpeg]` | Docker; publishes the trimmed Release build (`dotnet publish -c Release`, what deploys), starts a throwaway Azurite container and that publish (Test env, mock AI) on free ports it picks (never the compose Azurite on 10000 nor a fixed app port, so concurrent sessions do not collide), runs Playwright with `E2E_REQUIRE_APP=1` (nothing may skip), then removes the container. It prints the ffmpeg it uses (`-FFmpegDir`, `FFMPEG_DIR`, PATH, or a portable copy in `%LOCALAPPDATA%\PoRedoMediafmpeg` that `-FetchFFmpeg` downloads; nothing is installed system-wide). Plain `dotnet test tests/PoRedoMedia.E2EUI` skips every test with a message when no app answers at `E2E_BASE_URL` or Chromium is missing; 5 video tests also skip without ffmpeg |
 | Run locally | `docker compose up -d` then `dotnet run --project src/PoRedoMedia.Api` | → http://localhost:4100 (Development: Azurite + Key Vault keys via `az login`) |
@@ -197,8 +197,8 @@ pwsh scripts/screenshots.ps1 -Feature x [-Before ref]  # SCREENSHOTS/{YYMMDD}-x.
 ### Tests (real counts, 2026-11-23)
 | Tier | Project | Cases | Where it runs |
 |---|---|---|---|
-| Unit | `tests/PoRedoMedia.Unit` | 117 | CI + locally; no I/O |
-| Integration | `tests/PoRedoMedia.Integration` | 50 | CI (Docker + ffmpeg installed) + locally. `[DockerFact]` skips with "Docker is not running…" without Docker; `[FFmpegFact]`/`[DockerFFmpegFact]` skip with "ffmpeg is not on PATH…" without ffmpeg |
+| Unit | `tests/PoRedoMedia.Unit` | 153 | CI + locally; no I/O |
+| Integration | `tests/PoRedoMedia.Integration` | 52 | CI (Docker + the static ffmpeg CI fetches) + locally. `[DockerFact]` skips with "Docker is not running…" without Docker; `[FFmpegFact]`/`[DockerFFmpegFact]` skip with "ffmpeg is not on PATH…" without ffmpeg |
 | E2E API | `tests/PoRedoMedia.E2EAPI` | 13 | locally; in-process host, mock AI, no Docker |
 | E2E UI | `tests/PoRedoMedia.E2EUI` | 19 | locally against the Release publish (`scripts/run-e2e.ps1`); `[LiveServerFact]` skips with a message when no app answers at `E2E_BASE_URL` or Playwright's Chromium is missing |
 
@@ -206,7 +206,7 @@ There are no test caps; keep the counts above current.
 
 ### CI/CD and Azure
 - `.github/workflows/deploy.yml` is the only workflow. A push to `master` runs format check → Release build → Unit →
-  Integration (ffmpeg installed by apt) → publish → `scripts/ci-package.ps1` (bundles a static Linux ffmpeg and fonts) →
+  fetch one static Linux ffmpeg (`scripts/ci-package.ps1 -FetchTo`) → Integration → publish → `scripts/ci-package.ps1` (bundles that ffmpeg and fonts) →
   deploy → waits for `/health/live` to report the pushed commit in `X-Commit`. A red step stops the deploy and the live
   site keeps its last good build. A second job, `mobile` (`needs: []`), installs `maui-android` and builds the Android
   target; it never blocks the deploy.

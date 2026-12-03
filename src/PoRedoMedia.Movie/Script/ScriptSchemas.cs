@@ -6,7 +6,7 @@ internal static partial class ScriptSchemas
     /// <summary>What the prompts say differently for each series: what the video is, who tells it, its shape and its rules.</summary>
     private sealed record Series(
         string FastVideo, string AVideo, string Narrator, string Structure, string Depths, string Accuracy, string KeepFacts,
-        string DrawablePictures, string Host, string SeriesAbout, string TeaserPrefer, string Words);
+        string DrawablePictures, string Host, string SeriesAbout, string Words);
 
     private static Series Of(Show show) => show switch { Show.Kids => Kids, Show.General => General, _ => Robot };
 
@@ -21,7 +21,6 @@ internal static partial class ScriptSchemas
         GeneralPictures,
         Host: "a warm, natural voice-over",
         SeriesAbout: "a series of short videos made from their owner's own films",
-        TeaserPrefer: "Prefer the owner's own films: the most surprising, funny or impressive moments.",
         Words: "40 to 90 words");
 
     private const string GeneralStructure = """
@@ -71,7 +70,6 @@ internal static partial class ScriptSchemas
         DrawablePictures,
         Host: "an energetic cartoon robot host",
         SeriesAbout: "a series about teaching a robot new skills",
-        TeaserPrefer: "Prefer the owner's own films of the robot, the moment something fails or works, and the result.",
         Words: "60 to 110 words");
 
     // The owner's little one playing, for young children, told by a cheerful presenter who is never on screen. No
@@ -86,7 +84,6 @@ internal static partial class ScriptSchemas
         KidsPictures,
         Host: "an upbeat kids' show presenter",
         SeriesAbout: "a kids' series of a little one playing with its toys",
-        TeaserPrefer: "Prefer the owner's own films of the little one: its biggest reactions, a surprise, and the most exciting moment of play.",
         Words: "25 to 50 words: young children watch a short clip and then want the next");
 
     /// <summary>How every Kids' prompt speaks of the child: as "it", never by a gendered word.</summary>

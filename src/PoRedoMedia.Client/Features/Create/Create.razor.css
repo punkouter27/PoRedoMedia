@@ -40,6 +40,10 @@
 }
 
 /* The ticks, then their settings: side by side once there is room for both. */
+.create-suggest {
+    margin: -0.25rem 0 0.5rem;
+}
+
 .create-compose {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

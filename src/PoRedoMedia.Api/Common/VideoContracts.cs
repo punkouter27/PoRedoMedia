@@ -1,6 +1,5 @@
 // Cross-slice service contracts. Implementations live inside their owning slice; consumers
 // resolve the interface from DI so no slice takes a compile-time dependency on a sibling.
-using PoRedoMedia.Shared.Enums;
 using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.Api.Common;

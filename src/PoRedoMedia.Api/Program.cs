@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json.Serialization;
+using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -9,7 +10,6 @@ using PoRedoMedia.Api.Configuration;
 using PoRedoMedia.Api.Features.Auth;
 using PoRedoMedia.Api.Features.BulkStyles;
 using PoRedoMedia.Api.Features.Comics;
-using PoRedoMedia.Api.Features.Video;
 using PoRedoMedia.Api.Features.Housekeeping;
 using PoRedoMedia.Api.Features.Media;
 using PoRedoMedia.Api.Features.MemeCaption;
@@ -20,8 +20,7 @@ using PoRedoMedia.Api.Features.Quota;
 using PoRedoMedia.Api.Features.Render;
 using PoRedoMedia.Api.Features.Runs;
 using PoRedoMedia.Api.Features.Sharing;
-using FluentValidation;
-using PoRedoMedia.Shared.Models;
+using PoRedoMedia.Api.Features.Video;
 using PoRedoMedia.Shared.Validation;
 using Serilog;
 
@@ -84,7 +83,6 @@ try
     // The form rules (Shared/Validation), registered from one source of truth shared with the client.
     PoRedoMediaValidators.RegisterAll(new ScopedValidatorRegistrar(builder.Services));
     builder.Services.AddSingleton<IRenderQuota, RenderQuotaService>();
-    builder.Services.AddSingleton<PoRedoMedia.Api.Common.Ai.HybridSoundIndex>();
     builder.Services.AddSingleton<IRunRepository, RunTableRepository>();
     builder.Services.AddSingleton<IRunNotifier, RunHubNotifier>();
     builder.Services.AddSingleton<RunExecutor>();
@@ -173,7 +171,7 @@ try
         headers.XFrameOptions = "DENY";
         headers["Referrer-Policy"] = "no-referrer";
         headers["Content-Security-Policy"] = contentSecurityPolicy;
-        headers["Permissions-Policy"] = "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)";
+        headers["Permissions-Policy"] = "camera=(self), geolocation=(), payment=(), usb=(), microphone=(self)";
         return next();
     });
 
@@ -260,7 +258,7 @@ finally
     Log.CloseAndFlush();
 }
 
-/// <summary>A browser asking for a page: a GET for HTML, outside the API, hubs, probes and files with an extension.</summary>
+// A browser asking for a page: a GET for HTML, outside the API, hubs, probes and files with an extension.
 static bool IsPageNavigation(HttpRequest request) =>
     HttpMethods.IsGet(request.Method)
     && !request.Path.StartsWithSegments("/api")

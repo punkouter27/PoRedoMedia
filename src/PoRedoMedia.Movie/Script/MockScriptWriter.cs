@@ -94,8 +94,6 @@ public sealed class MockScriptWriter : IScriptWriter
     public Task<bool> CoreChangedAsync(string oldDialogue, string newDialogue, CancellationToken ct) =>
         Task.FromResult(Durations.SharedWords(oldDialogue, newDialogue) < 0.5);
 
-    public Task<IReadOnlyList<Teaser>> SuggestTeasersAsync(Episode episode, IReadOnlyDictionary<Guid, TimeSpan> lengths, CancellationToken ct) =>
-        Task.FromResult(Teasers.ByRule(episode, lengths));
 
     public Task<IReadOnlyList<Shot>> SuggestShotsAsync(Lesson lesson, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Shot>>([.. BeatPlan.Beats(lesson.Structure).Where(b => b.ForFootage)

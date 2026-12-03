@@ -125,7 +125,7 @@ h2.rz-text-h6, h2.rz-text-subtitle1 {
 }
 
 /* ── Effects (js/fx) ────────────────────────────────────────────────────────────────── */
-/* Page-wide canvases for effects that leave their element: particles, confetti. */
+/* Page-wide canvases for effects that leave their element: confetti. */
 .po-fx-layer {
     position: fixed;
     inset: 0;
@@ -166,25 +166,6 @@ html.po-fx-fluid #po-backdrop {
     display: block;
     width: 100%;
     height: 48px;
-}
-
-/* Library cards lean toward the pointer and catch a light where it is (js/fx/tilt.js). */
-@media (prefers-reduced-motion: no-preference) and (hover: hover) {
-    html.po-fx .gallery-card.po-tilt {
-        position: relative;
-        transform: perspective(700px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateZ(6px);
-        transition: transform 90ms linear, border-color 120ms;
-    }
-
-    html.po-fx .gallery-card.po-tilt::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        border-radius: inherit;
-        pointer-events: none;
-        background: radial-gradient(circle at var(--light-x, 50%) var(--light-y, 50%), rgb(255 255 255 / 30%), transparent 55%);
-        mix-blend-mode: soft-light;
-    }
 }
 
 /* ── Utilities that replace one-off inline styles ───────────────────────────────────── */

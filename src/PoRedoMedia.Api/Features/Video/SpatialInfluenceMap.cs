@@ -1,6 +1,6 @@
 using PoRedoMedia.Shared.Models;
 
-namespace PoRedoMedia.Api.Features.Video.TacticalAi;
+namespace PoRedoMedia.Api.Features.Video;
 
 /// <summary>
 /// 2D Spatial Influence Map (16x9 grid, &lt;0.05 ms) for tactical sticker, caption, and comic bubble placement.

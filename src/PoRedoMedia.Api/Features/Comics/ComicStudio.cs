@@ -130,6 +130,9 @@ public sealed partial class ComicStudio(
     {
         Report(user, "Reading the conversation", 0.03);
         var script = await writer.WriteAsync(conversation, options, ct);
+        // A style that fixes the look holds it even when the writer wanders off.
+        if (options.ArtStyle is { } art)
+            script = script with { ArtStyle = art };
         Report(user, $"Drawing {script.Panels.Count} panels", 0.1, script.Title);
 
         // ---- Panels ----
@@ -178,7 +181,7 @@ public sealed partial class ComicStudio(
         {
             Report(user, $"Rendering panel {i + 1} of {script.Panels.Count}", 0.78 + 0.14 * i / script.Panels.Count);
             var wav = Path.Combine(folder, $"panel-{i}.wav");
-            await FfmpegAsync(FFmpegArgs.ComicPanelAudioArgs(spoken[i], cues[i], laughs[i], Lead, Gap, Tail, wav, options.SoundGain, applause[i]), ct);
+            await FFmpegAsync(FFmpegArgs.ComicPanelAudioArgs(spoken[i], cues[i], laughs[i], Lead, Gap, Tail, wav, options.SoundGain, applause[i]), ct);
             var seconds = Math.Max(ShortestPanel, await ffmpeg.DurationSecondsAsync(wav, ct));
             var parts = ComicLettering.Parts(script.Panels[i]);
             var partSeconds = new List<double>();
@@ -187,7 +190,7 @@ public sealed partial class ComicStudio(
             var holds = FFmpegArgs.ComicStillSeconds(partSeconds, Lead, Gap, seconds);
             var clip = Path.Combine(folder, $"clip-{i}.mp4");
             var stills = holds.Select((hold, shown) => (Still(folder, i, parts == 0 ? 0 : shown), hold)).ToList();
-            await FfmpegAsync(FFmpegArgs.ComicPanelVideoArgs(stills, wav, clip), ct);
+            await FFmpegAsync(FFmpegArgs.ComicPanelVideoArgs(stills, wav, clip), ct);
             clips.Add(clip);
             total += seconds;
         }
@@ -195,7 +198,7 @@ public sealed partial class ComicStudio(
         var list = Path.Combine(folder, "clips.txt");
         await File.WriteAllTextAsync(list, FFmpegArgs.ComicConcatList(clips), ct);
         var mp4 = Path.Combine(folder, "comic.mp4");
-        await FfmpegAsync(FFmpegArgs.ComicJoinArgs(list, music, total, mp4), ct);
+        await FFmpegAsync(FFmpegArgs.ComicJoinArgs(list, music, total, mp4), ct);
 
         // ---- The Library ----
         Report(user, "Saving to your Library", 0.96);
@@ -337,7 +340,7 @@ public sealed partial class ComicStudio(
                 return mp3;
             // The speech model takes no speed, so the narrator's pace is set after: faster or slower, same pitch.
             var paced = stem + "-paced.wav";
-            await FfmpegAsync(FFmpegArgs.ComicTempoArgs(mp3, part.Rate, paced), ct);
+            await FFmpegAsync(FFmpegArgs.ComicTempoArgs(mp3, part.Rate, paced), ct);
             return paced;
         }
         // No voice: as long as the words take to read.
@@ -348,7 +351,7 @@ public sealed partial class ComicStudio(
     private async Task<string> SilenceAsync(double seconds, string stem, CancellationToken ct)
     {
         var wav = stem + ".wav";
-        await FfmpegAsync(FFmpegArgs.ComicSilenceArgs(seconds, wav), ct);
+        await FFmpegAsync(FFmpegArgs.ComicSilenceArgs(seconds, wav), ct);
         return wav;
     }
 
@@ -409,7 +412,7 @@ public sealed partial class ComicStudio(
                     if (madeApplause is null)
                     {
                         madeApplause = Path.Combine(folder, "applause.wav");
-                        await FfmpegAsync(FFmpegArgs.ComicApplauseArgs(FFmpegArgs.ComicLaughSeconds, madeApplause), ct);
+                        await FFmpegAsync(FFmpegArgs.ComicApplauseArgs(FFmpegArgs.ComicLaughSeconds, madeApplause), ct);
                     }
                     applause[i] = madeApplause;
                 }
@@ -419,7 +422,7 @@ public sealed partial class ComicStudio(
         return (cues, laughs, applause, bed);
     }
 
-    private async Task FfmpegAsync(string args, CancellationToken ct)
+    private async Task FFmpegAsync(string args, CancellationToken ct)
     {
         if (await ffmpeg.RunAsync(args, "comic", ct) != 0)
             throw new ComicException("The comic's video could not be rendered.");

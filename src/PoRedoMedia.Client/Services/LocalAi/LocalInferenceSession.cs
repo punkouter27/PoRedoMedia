@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Logging;
-
 namespace PoRedoMedia.Client.Services.LocalAi;
 
 /// <summary>Progress of a local run, surfaced to the UI.</summary>

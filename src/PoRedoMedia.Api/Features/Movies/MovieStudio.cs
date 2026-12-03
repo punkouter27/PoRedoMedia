@@ -40,14 +40,11 @@ public sealed class OpenMovie(string id, string folder, Episode episode)
 
     public Preview? Preview { get; set; }
 
-    public List<MovieTeaserDto> Teasers { get; set; } = [];
 
     public IReadOnlyList<string> ThumbnailChoices { get; set; } = [];
 
     public string? VideoLink { get; set; }
 
-    /// <summary>One picture at a time is asked for by hand, so the same request is never paid for twice.</summary>
-    public SemaphoreSlim PictureGate { get; } = new(1, 1);
 }
 
 /// <summary>
@@ -64,6 +61,7 @@ public sealed partial class MovieStudio(MovieEngine engine, UserId user, IMediaR
     private readonly ConcurrentDictionary<string, OpenMovie> _open = new(StringComparer.Ordinal);
     private readonly Lock _gate = new();
     private readonly ConcurrentDictionary<string, string> _temp = new();
+    private readonly ConcurrentDictionary<string, string> _tempByPath = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<string> _tempOrder = new();
     private IScriptWriter? _writer;
     private string? _lastNote;
@@ -101,8 +99,6 @@ public sealed partial class MovieStudio(MovieEngine engine, UserId user, IMediaR
         ? new(prefs.MonthlyBudget, prefs.DraftPictures, prefs.ExportPreset, SpendLog.MonthTotal(Episodes, DateTimeOffset.Now, Host)) : null!;
 
     private Quality Quality => Preferences.DraftPictures ? Quality.Low : Quality.Medium;
-
-    private bool IsDraft(Quality quality) => quality == Quality.Low && ImageModels.HasQuality(engine.ImageModel);
 
     public static readonly IReadOnlyDictionary<string, ExportPreset> Presets = new Dictionary<string, ExportPreset>
     {
@@ -144,7 +140,7 @@ public sealed partial class MovieStudio(MovieEngine engine, UserId user, IMediaR
     {
         HttpRequestException => "The service could not be reached. Check the connection and try again.",
         System.ComponentModel.Win32Exception => "A program the app needs could not be started. FFmpeg and ffprobe must be installed on the server.",
-        InvalidOperationException or InvalidDataException or ArgumentException or IOException or FfmpegException => e.Message,
+        InvalidOperationException or InvalidDataException or ArgumentException or IOException or FFmpegException => e.Message,
         _ => e.Message.Split('\n')[0].Trim(),
     };
 
@@ -414,13 +410,14 @@ public sealed partial class MovieStudio(MovieEngine engine, UserId user, IMediaR
     /// </summary>
     public string Temp(string path)
     {
-        var token = _temp.FirstOrDefault(p => p.Value == path).Key;
-        if (token is null)
+        if (!_tempByPath.TryGetValue(path, out var token))
         {
             token = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(12)).ToLowerInvariant() + Path.GetExtension(path).ToLowerInvariant();
             _temp[token] = path;
+            _tempByPath[path] = token;
             _tempOrder.Enqueue(token);
-            while (_tempOrder.Count > 300 && _tempOrder.TryDequeue(out var old)) _temp.TryRemove(old, out _);
+            while (_tempOrder.Count > 300 && _tempOrder.TryDequeue(out var old))
+                if (_temp.TryRemove(old, out var gone)) _tempByPath.TryRemove(gone, out _);
         }
         return $"/api/movies/temp/{token}?v={(File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : 0):x}";
     }

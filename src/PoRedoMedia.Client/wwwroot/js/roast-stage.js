@@ -99,10 +99,6 @@ window.poRoast = {
             if (current !== state.line) {
                 state.line = current;
                 window.poConcert?.line(stage, current >= 0 ? lines[current].textContent : '');
-                if (current >= 0 && window.poNebula) {
-                    const rect = stage.getBoundingClientRect();
-                    window.poNebula.burst('roast-fire', rect.left + rect.width * 0.5, rect.top + rect.height * 0.35, 18);
-                }
             }
             if (current >= 0) lines[current].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
             if (state.envelope) {

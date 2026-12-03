@@ -1,5 +1,6 @@
 @inherits LayoutComponentBase
 @inject NavigationManager Navigation
+@inject TasteService Taste
 
 <RadzenComponents />
 <ShortcutKeys />
@@ -40,6 +41,9 @@
     [CascadingParameter] private Task<AuthenticationState>? Auth { get; set; }
 
     private ErrorBoundary? _boundary;
+
+    // Listening from the first page on, so pins and deletes in the Library teach the taste model too.
+    protected override Task OnInitializedAsync() => Taste.LoadAsync();
 
     // A page that failed must not keep the next page from showing.
     protected override void OnParametersSet() => _boundary?.Recover();

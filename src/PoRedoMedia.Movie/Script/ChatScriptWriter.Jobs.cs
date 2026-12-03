@@ -82,20 +82,6 @@ public sealed partial class ChatScriptWriter
         (await Ask<RewriteDto>(settings.ChatDeployment, ScriptSchemas.RewriteSystem(Show),
             $"Rewrite the line below to about {targetWords} words.\n" + Fenced("existing", "", dialogue), "rewrite", ScriptSchemas.Rewrite, ct)).Dialogue;
 
-    public async Task<IReadOnlyList<Teaser>> SuggestTeasersAsync(Episode episode, IReadOnlyDictionary<Guid, TimeSpan> lengths, CancellationToken ct)
-    {
-        // Numbered and timed, so the model can name a moment by clip and second; fenced, as a model wrote it. What a
-        // model saw in the owner's films says where in them the moment worth cutting to is.
-        var script = string.Join("\n\n", episode.Clips.Select((c, i) => FormattableString.Invariant(
-            $"Clip {i + 1} ({c.Beat ?? "no beat"}, {(lengths.TryGetValue(c.Id, out var length) ? length.TotalSeconds : 0):0.0} s): {c.Title}\n{(c.OwnSound ? "[the owner's film, with its own sound] " : "")}{c.Active.Dialogue}{(c.FootageSeen is { } seen ? $"\n[seen in the film] {seen.ReplaceLineEndings(" ")}" : "")}")));
-        var reply = await AskLight<TeasersDto>(ScriptSchemas.TeasersSystem(BeatPlan.ShowOf(episode.Structure)), Fenced("existing", " what=\"the finished script\"", script), "teasers", ScriptSchemas.Teasers, ct);
-        var suggested = reply.Teasers.Where(t => t is not null).Select(t => new Teaser(t.Hook, [.. t.Moments
-            .Where(m => m is not null && m.Clip >= 1 && m.Clip <= episode.Clips.Count)
-            .Select(m => new TeaserMoment(episode.Clips[m.Clip - 1].Id, TimeSpan.FromSeconds(Math.Max(0, m.Start)), TimeSpan.FromSeconds(Math.Max(0, m.Length))))]));
-        // The model's numbers are not trusted further than the rules allow; the rules' own teasers fill any gap.
-        return Teasers.Fit([.. suggested, .. Teasers.ByRule(episode, lengths)], lengths);
-    }
-
     public Task<PublishNotes> WritePublishNotesAsync(Episode episode, CancellationToken ct) =>
         AskLight<PublishNotes>(ScriptSchemas.PublishSystem(BeatPlan.ShowOf(episode.Structure)),
             Fenced("existing", "", string.Join("\n\n", episode.Clips.Select(c => $"{c.Title}\n{c.Active.Dialogue}"))), "publish", ScriptSchemas.Publish, ct);

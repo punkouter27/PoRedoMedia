@@ -20,10 +20,11 @@
         }
         else
         {
-            <RadzenText TextStyle="TextStyle.H6" TagName="TagName.H2" class="rz-m-0">Choose a photo or a video</RadzenText>
-            <RadzenText class="rz-m-0">Drop it here, paste it, pick a file, or use the camera for a photo or a video.</RadzenText>
-            <RadzenText class="rz-m-0">JPG, PNG or WEBP (big photos are shrunk to fit), GIF up to 10 MB. MP4, MOV or WEBM up to 200 MB and 1 minute.</RadzenText>
-            <FilePick @ref="_file" Text="Choose file" Disabled="Busy" Accept="@Accept" OnChange="UploadAsync" />
+            <RadzenText TextStyle="TextStyle.H6" TagName="TagName.H2" class="rz-m-0">Choose a photo</RadzenText>
+            <RadzenText class="rz-m-0">Drop it here, paste it, pick a file, or take one with the camera.</RadzenText>
+            <RadzenText class="rz-m-0">JPG, PNG or WEBP (big photos are shrunk to fit), GIF up to 10 MB.</RadzenText>
+            <FilePick @ref="_file" Text="Choose file" Disabled="Busy" Accept="@FilePick.ImageTypes" OnChange="UploadAsync" />
+            <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">Got a video? <a href="movie">Create Movie</a> narrates it, meme-ifies it and roasts it.</RadzenText>
         }
         @if (Camera && _hasCamera && !_cameraOn)
         {
@@ -32,18 +33,8 @@
         <video @ref="_camera" class="picker-camera" hidden="@(!_cameraOn)" playsinline muted aria-label="Camera preview"></video>
         @if (_cameraOn)
         {
-            @* The script writes the running time into this, so it is always there to be written to. *@
-            <span @ref="_clock" class="picker-rec" role="status" hidden="@(!_recording)"></span>
             <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.Center">
-                @if (_recording)
-                {
-                    <RadzenButton Text="Stop and use the video" Icon="stop_circle" ButtonStyle="ButtonStyle.Danger" Click="StopRecordingAsync" />
-                }
-                else
-                {
-                    <RadzenButton Text="Take the photo" Icon="camera" Click="TakePhotoAsync" />
-                    <RadzenButton Text="Record a video" Icon="videocam" Variant="Variant.Outlined" Click="StartRecordingAsync" />
-                }
+                <RadzenButton Text="Take the photo" Icon="camera" Click="TakePhotoAsync" />
                 <RadzenButton Text="Cancel" Variant="Variant.Outlined" Click="StopCameraAsync" />
             </RadzenStack>
         }
@@ -71,10 +62,10 @@
     /// <summary>Several files at once, each uploaded in turn and handed on as it is ready (a movie's films).</summary>
     [Parameter] public bool Multiple { get; set; }
 
-    /// <summary>Offer "Use the camera" (Create Movie turns it off: its films are uploaded videos).</summary>
+    /// <summary>Offer "Use the camera" for a photo (Create Movie turns it off: its films are uploaded videos).</summary>
     [Parameter] public bool Camera { get; set; } = true;
 
-    /// <summary>What the file chooser offers; every kind this app takes unless narrowed.</summary>
+    /// <summary>What the file chooser offers when <see cref="Multiple"/>; a single pick (Create) takes photos.</summary>
     [Parameter] public string Accept { get; set; } = FilePick.MediaTypes;
 
     /// <summary>Raised when a choice of files starts uploading, before the first one is handed on.</summary>
@@ -96,10 +87,8 @@
 
     private ElementReference _zone;
     private ElementReference _camera;
-    private ElementReference _clock;
     private bool _hasCamera;
     private bool _cameraOn;
-    private bool _recording;
     private bool _rendered;
 
     private bool Busy => _percent is not null || _status is not null;
@@ -136,20 +125,10 @@
         _cameraOn = false;
     }
 
-    private async Task StartRecordingAsync()
-    {
-        _recording = await JS.InvokeAsync<bool>("poMedia.startRecording", _camera, _file!.Element, _clock);
-        _error = _recording ? null : "This browser cannot record video here. Record one with your camera app and choose the file instead.";
-    }
-
-    // The clip arrives through the file input, as a photo does, and the upload starts from there.
-    // The script also stops by itself at the length limit, so the buttons are reset in UploadAsync.
-    private async Task StopRecordingAsync() => await JS.InvokeVoidAsync("poMedia.stopRecording", _camera);
-
     private async Task StopCameraAsync()
     {
         await JS.InvokeVoidAsync("poMedia.stopCamera", _camera);
-        (_cameraOn, _recording) = (false, false);
+        _cameraOn = false;
     }
 
     private async Task UploadAsync(InputFileChangeEventArgs e)
@@ -161,7 +140,7 @@
         var input = _file!.Element;
         var files = Multiple ? e.GetMultipleFiles(MostFiles) : [e.File];
         var refused = new List<string>();
-        (_error, _cameraOn, _recording) = (null, false, false);
+        (_error, _cameraOn) = (null, false);
         await BatchStarted.InvokeAsync();
         for (var i = 0; i < files.Count; i++)
         {

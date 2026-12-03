@@ -1,65 +1,6 @@
 @* The few settings each ticked function has. Values travel as the run's option dictionary. *@
 @inject RunApi Runs
 
-@if (Functions.Any(f => FunctionStack.KindOf(f) == MediaKind.Video))
-{
-    <RadzenFieldset Text="Video" AllowCollapse="false" class="rz-mt-2">
-        <RadzenStack Gap="0.75rem">
-            @if (Functions.Contains(MediaFunction.Memeify))
-            {
-                <RadzenFormField Text="Meme-ify style">
-                    <RadzenDropDown TValue="string" Data="Personas" Value="@(Get(RunOptions.VideoPersona) is { Length: > 0 } persona ? persona : "standard")"
-                                    Change="@(v => Set(RunOptions.VideoPersona, v?.ToString() ?? ""))" />
-                </RadzenFormField>
-            }
-            @if (Functions.Contains(MediaFunction.VideoRoast) && RoastVoices.Count > 0)
-            {
-                <RadzenSelectBar TValue="string" Value="@(Get(RunOptions.VideoRoastVoice) is { Length: > 0 } voice ? voice : RoastVoices[0])"
-                                 Change="@((string v) => Set(RunOptions.VideoRoastVoice, v))" aria-label="Roast voice">
-                    <Items>
-                        @foreach (var voice in RoastVoices)
-                        {
-                            <RadzenSelectBarItem Text="@($"{voice} voice")" Value="@voice" />
-                        }
-                    </Items>
-                </RadzenSelectBar>
-            }
-            @if (Functions.Contains(MediaFunction.Memeify) || (Functions.Contains(MediaFunction.VideoRoast) && RoastVoices.Count > 0))
-            {
-                @* Starts at Create's usual mix (the crude roast) every time; only a moved slider rides along with the run. *@
-                <MemeMixSliders Mix="@(MemeMix.Parse(Get(RunOptions.VideoMix)) ?? MemeMix.FromCrude(true))"
-                                MixChanged="@(mix => Set(RunOptions.VideoMix, mix.Encode()))" IdPrefix="create-mix" Defaults="@MemeMix.FromCrude(true)" Style="false"
-                                Roast="@(Functions.Contains(MediaFunction.VideoRoast) && RoastVoices.Count > 0)" Memes="@Functions.Contains(MediaFunction.Memeify)" />
-            }
-            @if (Duration is > 3)
-            {
-                <div class="trim" role="group" aria-label="Trim">
-                    <span>Trim · @Seconds(TrimStart) – @Seconds(TrimEnd) (@Seconds(TrimEnd - TrimStart))</span>
-                    @* The row names the slider: Radzen's own div may not carry aria-label (axe aria-allowed-attr). *@
-                    <div class="trim-row" role="group" aria-label="Trim start">
-                        <RadzenLabel Text="Start" Component="trim-start" />
-                        <RadzenSlider Name="trim-start" TValue="double" Min="0" Max="@((decimal)Duration.Value)" Step="0.5" Value="@TrimStart"
-                                      Change="@(v => SetTrim(v, TrimEnd, movedStart: true))" />
-                    </div>
-                    <div class="trim-row" role="group" aria-label="Trim end">
-                        <RadzenLabel Text="End" Component="trim-end" />
-                        <RadzenSlider Name="trim-end" TValue="double" Min="0" Max="@((decimal)Duration.Value)" Step="0.5" Value="@TrimEnd"
-                                      Change="@(v => SetTrim(TrimStart, v, movedStart: false))" />
-                    </div>
-                </div>
-            }
-            <RadzenSelectBar TValue="string" Value="@(Get(RunOptions.VideoAspect) is { Length: > 0 } aspect ? aspect : "original")"
-                             Change="@((string v) => Set(RunOptions.VideoAspect, v))" aria-label="Shape of the result">
-                <Items>
-                    <RadzenSelectBarItem Text="Original shape" Value="@("original")" />
-                    <RadzenSelectBarItem Text="Tall 9:16" Value="@("9:16")" />
-                    <RadzenSelectBarItem Text="Square 1:1" Value="@("1:1")" />
-                </Items>
-            </RadzenSelectBar>
-        </RadzenStack>
-    </RadzenFieldset>
-}
-
 @if (Functions.Contains(MediaFunction.BulkStyles))
 {
     @* One card per style: tick it to draw it, edit it in place. An empty slot is simply not shown. *@
@@ -172,16 +113,8 @@
     [Parameter, EditorRequired] public IReadOnlyList<MediaFunction> Functions { get; set; } = [];
     [Parameter, EditorRequired] public Dictionary<string, string> Options { get; set; } = [];
 
-    /// <summary>Voices the server can perform the video roast in.</summary>
-    [Parameter] public IReadOnlyList<string> RoastVoices { get; set; } = [];
-
-    /// <summary>Length of the picked video in seconds. The trim sliders show when it is known and long enough.</summary>
-    [Parameter] public double? Duration { get; set; }
-
     /// <summary>Raised when an option changes, so the page can update what depends on it (the cost).</summary>
     [Parameter] public EventCallback Changed { get; set; }
-
-    private static readonly string[] Personas = ["standard", "brainrot", "mlg", "sitcom", "drama", "anime"];
 
     private List<string> _bulk = [];
     private List<bool> _bulkTicked = [];
@@ -288,44 +221,6 @@
         for (var i = 0; i < _bulk.Count; i++)
             if (_bulkTicked[i] && _bulk[i].Trim().Length > 0)
                 Options[RunOptions.BulkPrompt(slot++)] = _bulk[i];
-    }
-
-    private double TrimStart => Math.Clamp(Parse(Get(RunOptions.VideoTrimStart)) ?? 0, 0, Duration ?? 0);
-
-    private double TrimEnd => Math.Clamp(Parse(Get(RunOptions.VideoTrimEnd)) ?? Duration ?? 0, 0, Duration ?? 0);
-
-    private static double? Parse(object? value) =>
-        double.TryParse(value?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : null;
-
-    private static string Invariant(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-
-    private static string Seconds(double value) => $"{value:0.#}s";
-
-    /// <summary>Keeps the two ends at least a second apart by pushing the one that was not moved.</summary>
-    private Task SetTrim(double start, double end, bool movedStart)
-    {
-        var length = Duration ?? 0;
-        if (end - start < 1)
-        {
-            if (movedStart)
-                (start, end) = (Math.Min(start, length - 1), Math.Min(start, length - 1) + 1);
-            else
-                (start, end) = (Math.Max(end, 1) - 1, Math.Max(end, 1));
-        }
-
-        // The whole video is the absence of a trim, so nothing rides along with the run for it.
-        if (start <= 0 && end >= length)
-        {
-            Options.Remove(RunOptions.VideoTrimStart);
-            Options.Remove(RunOptions.VideoTrimEnd);
-        }
-        else
-        {
-            Options[RunOptions.VideoTrimStart] = Invariant(start);
-            Options[RunOptions.VideoTrimEnd] = Invariant(end);
-        }
-
-        return Changed.InvokeAsync();
     }
 
     private string Get(string key) => Options.GetValueOrDefault(key, "");

@@ -18,7 +18,7 @@ public sealed partial class MovieStudio
     /// <returns>Why it could not start, or null.</returns>
     public string? Publish(OpenMovie open, PublishRequest request, Publishers sites)
     {
-        if (!engine.FfmpegAvailable) return "FFmpeg is needed to publish, and it was not found on this server.";
+        if (!engine.FFmpegAvailable) return "FFmpeg is needed to publish, and it was not found on this server.";
         if (EpisodeBuilder.LatestMaster(open.Folder) is not { } master) return "Render the finished video first.";
         var info = PackageInfoOf(open);
         var id = open.Id;

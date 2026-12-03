@@ -155,23 +155,23 @@ public sealed class SmartCutTests
     public void Mixed_footage_is_framed_to_the_movies_shape_steadied_and_brightened()
     {
         // An upright phone film in a wide movie: shown whole over a blurred copy of itself.
-        var upright = FfmpegArgs.Framing(1080, 1920, Shape.Wide, 0.5, shaky: false, brightness: 0)!;
+        var upright = EpisodeFFmpegArgs.Framing(1080, 1920, Shape.Wide, 0.5, shaky: false, brightness: 0)!;
         Assert.Contains("gblur", upright);
         Assert.Contains("overlay=(W-w)/2:(H-h)/2", upright);
         // A wide film in a Short: cropped upright around its subject, on the right here.
-        var tall = FfmpegArgs.Framing(1920, 1080, Shape.Tall, 0.8, shaky: true, brightness: 0.06)!;
+        var tall = EpisodeFFmpegArgs.Framing(1920, 1080, Shape.Tall, 0.8, shaky: true, brightness: 0.06)!;
         Assert.Contains("crop=720:1280:x='max(0,min(iw-ow,0.8*iw-ow/2))'", tall);
         Assert.Contains("deshake", tall);
         Assert.Contains("eq=brightness=0.06", tall);
         Assert.EndsWith("[v]", tall, StringComparison.Ordinal);
         // A film already fitting, steady and evenly lit needs nothing, unless it has to be cut anyway.
-        Assert.Null(FfmpegArgs.Framing(1920, 1080, Shape.Wide, 0.5, false, 0));
-        Assert.NotNull(FfmpegArgs.Framing(1920, 1080, Shape.Wide, 0.5, false, 0, always: true));
+        Assert.Null(EpisodeFFmpegArgs.Framing(1920, 1080, Shape.Wide, 0.5, false, 0));
+        Assert.NotNull(EpisodeFFmpegArgs.Framing(1920, 1080, Shape.Wide, 0.5, false, 0, always: true));
 
-        Assert.Equal(0, FfmpegArgs.Brightness(105, 110));
-        Assert.True(FfmpegArgs.Brightness(60, 110) > 0);
-        Assert.Equal(-0.1, FfmpegArgs.Brightness(250, 110));
-        var part = string.Join(' ', FfmpegArgs.Part("film.mp4", 4, 6.5, upright, hasSound: false, "out.mp4"));
+        Assert.Equal(0, EpisodeFFmpegArgs.Brightness(105, 110));
+        Assert.True(EpisodeFFmpegArgs.Brightness(60, 110) > 0);
+        Assert.Equal(-0.1, EpisodeFFmpegArgs.Brightness(250, 110));
+        var part = string.Join(' ', EpisodeFFmpegArgs.Part("film.mp4", 4, 6.5, upright, hasSound: false, "out.mp4"));
         Assert.Contains("-ss 4 -t 6.5 -i film.mp4", part);
         Assert.Contains("-an", part);
     }
@@ -183,13 +183,13 @@ public sealed class SmartCutTests
             {"streams":[{"codec_type":"video","width":1920,"height":1080,"side_data_list":[{"rotation":-90}]},{"codec_type":"audio"}],
              "format":{"tags":{"creation_time":"2026-07-04T17:00:05.000000Z","com.apple.quicktime.creationdate":"2026-07-04T10:00:00-0700","com.apple.quicktime.location.ISO6709":"+34.0195-118.4912+012.000/"}}}
             """;
-        var facts = FfmpegArgs.ReadFacts(Json);
+        var facts = EpisodeFFmpegArgs.ReadFacts(Json);
         Assert.Equal((1080, 1920), (facts.Width, facts.Height));
         Assert.True(facts.Portrait);
         Assert.Equal(new DateTimeOffset(2026, 7, 4, 17, 0, 0, TimeSpan.Zero), facts.Recorded!.Value.ToUniversalTime());
         Assert.Equal((34.0195, -118.4912), facts.Place!.Value);
 
-        var plain = FfmpegArgs.ReadFacts("""{"streams":[{"codec_type":"video","width":1280,"height":720}],"format":{}}""");
+        var plain = EpisodeFFmpegArgs.ReadFacts("""{"streams":[{"codec_type":"video","width":1280,"height":720}],"format":{}}""");
         Assert.Equal(new FilmFacts(1280, 720, null, null), plain);
     }
 

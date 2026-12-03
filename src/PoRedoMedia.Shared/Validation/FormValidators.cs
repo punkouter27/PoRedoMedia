@@ -78,8 +78,6 @@ public sealed class MovieUploadRequestValidator : AbstractValidator<MovieUploadR
             .WithMessage("Paste the link of a video on your channel, such as https://youtu.be/… or its YouTube Studio link.");
         RuleFor(r => r.Replace).Must(link => !string.IsNullOrWhiteSpace(link)).When(r => r.DeleteOnly)
             .WithMessage("Paste the link of the video to delete.");
-        RuleFor(r => r.Replace).Must(string.IsNullOrWhiteSpace).When(r => r.Shorts && !r.DeleteOnly)
-            .WithMessage("Replacing works for the finished video, not for Shorts. Empty this box to upload the teasers.");
         // Deleting uploads nothing, so the details of an upload are not asked for.
         When(r => !r.DeleteOnly, () =>
         {

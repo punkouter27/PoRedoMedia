@@ -43,6 +43,8 @@
                             aria-describedby="comic-text-error" aria-invalid="@(_edit.GetValidationMessages(Field).Any() ? "true" : null)" />
             <div id="comic-text-error"><ValidationMessage For="@(() => _form.Conversation)" class="po-field-error" /></div>
             <div class="comic-settings">
+                @* Names the settings for screen readers, so the mix's level-3 "Fine-tune mix" header does not skip a level. *@
+                <h2 class="po-sr-only">Comic settings</h2>
                 <div class="comic-row" title="An offscreen heckler wisecracks in the pause after some panels, in a red box at the bottom. Its meanness, swearing and how often it speaks are the Roast slider below.">
                     <RadzenSwitch Name="comic-heckler" @bind-Value="_heckler" Disabled="@Busy" />
                     <RadzenLabel Text="Heckler" Component="comic-heckler" />
@@ -140,7 +142,6 @@
             var line = !string.IsNullOrWhiteSpace(draft?.Reply) ? draft.Reply.Trim() : "Narrator: And that was the moment everyone knew it was over.";
             _form.Conversation = $"{_form.Conversation.TrimEnd()}\nHeckler: {line}";
             Changed();
-            await JS.InvokeVoidAsync("poNebula.burst", "comic-pop");
         }
         finally
         {

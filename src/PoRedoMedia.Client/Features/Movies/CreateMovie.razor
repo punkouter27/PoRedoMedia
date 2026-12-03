@@ -8,6 +8,7 @@
 @inject MovieApi Api
 @inject DialogService Dialogs
 @inject IJSRuntime JS
+@inject NavigationManager Navigation
 
 <PageTitle>Create Movie · PoRedoMedia</PageTitle>
 
@@ -48,7 +49,7 @@
             }
         </section>
 
-        <MovieFilmsStep />
+        <MovieFilmsStep Film="Film" FilmAdded="FilmAdded" />
 
         @if (Store.Movie is { } movie)
         {
@@ -131,6 +132,9 @@
 
     [SupplyParameterFromQuery] public string? ConnectError { get; set; }
 
+    /// <summary>A Library video to add to the films: sent by the Library's "Make a movie", or by Create, which takes photos only.</summary>
+    [SupplyParameterFromQuery] public Guid? Film { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         Store.Changed += OnChanged;
@@ -142,6 +146,9 @@
     }
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    // Added once: the address drops it, so a refresh does not add it again.
+    private void FilmAdded() => Navigation.NavigateTo("movie", replace: true);
 
     // ---- The … menu ----
 
@@ -189,6 +196,7 @@
     {
         if (!firstRender) return;
         _self = DotNetObjectReference.Create(this);
+        await JS.LoadAsync(Scripts.Movie);
         await JS.InvokeVoidAsync("poMovie.attachKeys", _self);
     }
 

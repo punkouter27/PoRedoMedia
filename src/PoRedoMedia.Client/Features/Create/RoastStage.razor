@@ -102,6 +102,7 @@
         if (!firstRender)
             return;
 
+        await JS.LoadAsync(Scripts.RoastStage);
         _attached = true;
         await JS.InvokeVoidAsync("poRoast.attach", _stage, _audio);
     }
@@ -109,6 +110,7 @@
     private async Task SaveCardAsync()
     {
         _saving = true;
+        await JS.LoadAsync(Scripts.RoastStage);
         var saved = await JS.InvokeAsync<bool>("poRoast.card", PictureUrl, Media.Title, Media.Text ?? "");
         _saving = false;
         if (!saved)
@@ -124,6 +126,7 @@
             _recording = percent;
             InvokeAsync(StateHasChanged);
         }));
+        await JS.LoadAsync(Scripts.RoastStage);
         var saved = await JS.InvokeAsync<bool>("poRoast.video", PictureUrl, Media.Url, Media.Text ?? "", _cut == "meme", progress);
         _recording = null;
         if (!saved)

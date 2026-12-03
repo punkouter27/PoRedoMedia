@@ -64,7 +64,7 @@ public sealed partial class MovieStudio
         {
             length = await engine.Builder.ProbeDurationAsync(path, ct);
         }
-        catch (Exception e) when (e is FfmpegException or IOException)
+        catch (Exception e) when (e is FFmpegException or IOException)
         {
             throw new InvalidOperationException($"{name} could not be read.");
         }
@@ -76,7 +76,7 @@ public sealed partial class MovieStudio
     /// <summary>What a model sees happen in a film, from a few of its frames. Kept by the film, so it is asked once.</summary>
     private async Task<FootageSeen?> WatchAsync(string film, string note, Show show, CancellationToken ct)
     {
-        if (!engine.ScriptLive || !engine.FfmpegAvailable) return null;
+        if (!engine.ScriptLive || !engine.FFmpegAvailable) return null;
         // "watched2": watched by the stronger model at twice the frames, so a film watched before is watched again once.
         var kept = await FootageCache.GetOrCreateAsync([$"watched2-{show}", Path.GetFileName(film)], ".json", async scratch =>
         {
@@ -99,7 +99,7 @@ public sealed partial class MovieStudio
     public async Task<MovieWatchReply> SuggestNoteAsync(MovieFilmDto film, Show show, CancellationToken ct)
     {
         if (!engine.ScriptLive) return new(null, null, "A script model is needed to watch a film, and none is configured.");
-        if (!engine.FfmpegAvailable) return new(null, null, "FFmpeg is needed to watch a film.");
+        if (!engine.FFmpegAvailable) return new(null, null, "FFmpeg is needed to watch a film.");
         SpendIn(Host);
         try
         {
@@ -132,7 +132,7 @@ public sealed partial class MovieStudio
         var listen = note.OwnSound || hearAll;
         if (listen && engine.Hear is null && await HeardOnDeviceAsync(note.Path, ct) is { Count: > 0 } onDevice)
             note = note with { Heard = onDevice };
-        else if (listen && engine.Hear is { } hear && engine.FfmpegAvailable)
+        else if (listen && engine.Hear is { } hear && engine.FFmpegAvailable)
             try
             {
                 var kept = await FootageCache.GetOrCreateAsync(["heard", name], ".json", async scratch =>
@@ -193,7 +193,7 @@ public sealed partial class MovieStudio
     {
         if (request.Films.Length == 0) return "Add a film first.";
         if (request.Films.Length > MostFilms) return $"A movie can be made from up to {MostFilms} films. Remove {request.Films.Length - MostFilms} and try again.";
-        if (!engine.FfmpegAvailable) return "FFmpeg is needed to make the video, and it was not found on this server.";
+        if (!engine.FFmpegAvailable) return "FFmpeg is needed to make the video, and it was not found on this server.";
         if (!request.Auto && !TryStructure(request, out _)) return "Choose how the movie is told first.";
         if (OverBudget(0) is { } refusal) return refusal;
         var preset = Preset(request.ExportPreset);

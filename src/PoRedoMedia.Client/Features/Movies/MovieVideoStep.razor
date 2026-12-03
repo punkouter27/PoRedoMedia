@@ -309,7 +309,7 @@ var publish = movie.Publish;
     {
         if (_uploading || Store.Movie is not { } movie) return;
         var when = Store.Advanced && _publishAt is { } at ? new DateTimeOffset(at) : (DateTimeOffset?)null;
-        var upload = new MovieUploadRequest(_title, _description, _tags, _privacy, when, false, NullIfBlank(_replace));
+        var upload = new MovieUploadRequest(_title, _description, _tags, _privacy, when, NullIfBlank(_replace));
         var checkedUpload = UploadRules.Validate(upload);
         _errors = checkedUpload.IsValid ? null : checkedUpload.ToDictionary();
         if (!checkedUpload.IsValid) return;
@@ -347,7 +347,7 @@ var publish = movie.Publish;
                     "Delete it"))
                 return;
             _signInFor = "delete";
-            await SignInAsync(movie, new MovieUploadRequest("", "", "", _privacy, null, false, _replace.Trim(), DeleteOnly: true),
+            await SignInAsync(movie, new MovieUploadRequest("", "", "", _privacy, null, _replace.Trim(), DeleteOnly: true),
                 "Next, sign in to Google: the button is in the YouTube section.");
         }
         finally

@@ -13,7 +13,7 @@ public delegate Task<string> JsonChat(string deployment, string system, string u
 public delegate Task<string> SeeingChat(string deployment, string system, string user, IReadOnlyList<(string Label, string Path)> pictures, string schemaName, string schema, CancellationToken ct);
 
 /// <summary>Writes scripts with Azure OpenAI. The <see cref="JsonChat"/> seam lets tests supply replies without a network.</summary>
-public sealed partial class ChatScriptWriter(AppSettings settings, JsonChat chat) : IScriptWriter
+public sealed partial class ChatScriptWriter(ScriptModels settings, JsonChat chat) : IScriptWriter
 {
     // A reply with a field missing or null fails to read, so the records below can be trusted as written.
     private static readonly JsonSerializerOptions Replies = Json.Knowing(new()
@@ -29,7 +29,6 @@ public sealed partial class ChatScriptWriter(AppSettings settings, JsonChat chat
     [JsonSerializable(typeof(ReviewDto))]
     [JsonSerializable(typeof(RewriteDto))]
     [JsonSerializable(typeof(DriftDto))]
-    [JsonSerializable(typeof(TeasersDto))]
     [JsonSerializable(typeof(ShotsDto))]
     [JsonSerializable(typeof(SearchDto))]
     [JsonSerializable(typeof(HostDto))]
@@ -49,9 +48,6 @@ public sealed partial class ChatScriptWriter(AppSettings settings, JsonChat chat
     private sealed record DriftDto(bool CoreChanged);
     private sealed record RewriteDto(string Dialogue);
     private sealed record ReviewDto(List<ClipNote> Notes);
-    private sealed record MomentDto(int Clip, double Start, double Length);
-    private sealed record TeaserDto(string Hook, List<MomentDto> Moments);
-    private sealed record TeasersDto(List<TeaserDto> Teasers);
     private sealed record PlannedClipDto(string Title, string Kind, string About, string Beat = "", int Footage = 0, bool Host = false);
     private sealed record OutlineDto(string Title, List<PlannedClipDto> Clips, string Subject = "", int Payoff = 0);
     private sealed record SearchDto(List<string> Terms);
@@ -79,7 +75,7 @@ public sealed partial class ChatScriptWriter(AppSettings settings, JsonChat chat
     public SeeingChat? See { get; init; }
 
     /// <summary>
-    /// A model on this computer (<see cref="AppSettings.LocalModel"/>), for the small jobs that need no great skill. Free;
+    /// A model on this computer (<see cref="ScriptModels.LocalModel"/>), for the small jobs that need no great skill. Free;
     /// when it is not running or answers badly, the fast model does the job instead.
     /// </summary>
     public JsonChat? Local { get; init; }

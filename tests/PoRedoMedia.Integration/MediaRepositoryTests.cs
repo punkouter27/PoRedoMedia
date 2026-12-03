@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Configuration;
 using PoRedoMedia.Api.Common;
 using PoRedoMedia.Api.Features.Media;
 using PoRedoMedia.Shared.Enums;

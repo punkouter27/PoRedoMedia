@@ -53,10 +53,21 @@ public sealed record ComicOptions(MemeMix Mix, NarratorChoice Narrator, bool Hec
     /// <summary>Voices kept for the narrator and the heckler, which the characters do not get.</summary>
     public IReadOnlyCollection<string> Reserved => Heckler ? [NarratorVoice.Voice, HecklerVoice] : [NarratorVoice.Voice];
 
+    /// <summary>The David Lynch style: dreamlike, deadpan, small-town and wrong underneath (owner's request, 2026-12-03).</summary>
+    public bool Lynch => Mix.Style == "lynch";
+
     /// <summary>How the heckler delivers a line.</summary>
-    public string HecklerDelivery =>
-        $"You are an offscreen heckler in a comedy club, {MemeMix.MeannessNames[Math.Clamp(Mix.Meanness, 0, MemeMix.Max)].ToLowerInvariant()} in tone. "
-        + "Quick, punchy, a little smug, landing the joke.";
+    public string HecklerDelivery => Lynch
+        ? $"You are an offscreen voice from a strange dream, {Meanness} in tone. Slow, calm and deadpan, almost a whisper, "
+          + "with an unsettling pause before the last words, as if you know something terrible."
+        : $"You are an offscreen heckler in a comedy club, {Meanness} in tone. Quick, punchy, a little smug, landing the joke.";
+
+    /// <summary>The look every panel is drawn in when the style fixes it; null lets the writer pick one that suits the mood.</summary>
+    public string? ArtStyle => Lynch
+        ? "Surreal American noir comic art: heavy black ink shadows, a single harsh light source, flickering fluorescent glow, "
+          + "deep red velvet curtains, zigzag black-and-white floors, 1950s small-town diners and wood-panelled rooms, "
+          + "eerie still compositions with too much empty space, muted colours with one saturated red"
+        : null;
 
     /// <summary>The humour the writer aims for, from the meme style; empty for Auto.</summary>
     public string Tone => Mix.Style switch
@@ -67,6 +78,9 @@ public sealed record ComicOptions(MemeMix Mix, NarratorChoice Narrator, bool Hec
         "brainrot" => "Play it with chaotic internet brainrot humour: absurd escalations and very online reactions.",
         "mlg" => "Play it like an MLG montage: over-the-top hype, dramatic zooms and everyone acting like a pro gamer.",
         "standard" => "Play it with classic internet meme humour.",
+        "lynch" => "Play it like a David Lynch film: dreamlike and unsettling, deadpan small-town Americana with something wrong "
+            + "underneath. People say non-sequiturs with total sincerity, fixate on odd details (coffee, pie, a humming light), "
+            + "speak in cryptic riddles and long ominous pauses, and the dread itself becomes the joke. Still roast what was said.",
         _ => "",
     };
 
@@ -113,6 +127,7 @@ public sealed record ComicOptions(MemeMix Mix, NarratorChoice Narrator, bool Hec
         };
         return $"panels[].heckle: an offscreen heckler's insult about what was just said, at most 12 words, said after the panel's "
             + $"lines; on {most} panel(s) at most, the rest empty. The heckler is {Meanness}, {Swearing}, picks on {target}, and "
-            + "keeps to the same lines as the rest of the comic.";
+            + "keeps to the same lines as the rest of the comic."
+            + (Lynch ? " It speaks like a figure in a David Lynch dream: calm, cryptic riddles and eerie non-sequiturs that still land as burns." : "");
     }
 }

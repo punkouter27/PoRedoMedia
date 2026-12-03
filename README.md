@@ -12,9 +12,9 @@ status page.
 
 | Page | What it does |
 |---|---|
-| `/` Create | Pick a photo or video (or a Library item), choose functions (meme caption, roast, restyle, photo to video, Meme-ify for video…) and run them; progress streams live over SignalR. |
+| `/` Create | Pick a photo (or a Library picture), choose functions (meme caption, rap roast, restyle, bulk styles, photo to video) and run them; progress streams live over SignalR. A video dropped here, or picked in the Library, goes to Create Movie. |
 | `/gallery` Library | Everything you made: download, GIF and social-size exports, share links, delete; shows storage used. |
-| `/comic` Comic-ify | Paste a chat or email thread; get a lettered comic strip and a narrated video of it. |
+| `/comic` Comic-ify | Paste a chat or email thread; get a lettered comic strip and a narrated video of it. The humour styles include David Lynch (surreal noir look, a dreamlike deadpan heckler). |
 | `/movie` Create Movie | Your clips become a narrated movie with intro, outro and Meme-ify on every clip; download as a YouTube/TikTok package or publish directly. **Just make it** needs nothing but the clips: the app watches and listens to them, decides what kind of video they make (kids, pets, trip, party, sport, how-to…) and from that the series, pace, music, narrator and roast; keeps each clip's best parts (or whole clips, if you choose); orders them by when and where they were filmed or as a story; frames mixed upright and wide footage to one shape, steadies shaky shots and evens out brightness; lets people who talk be heard and narrates the rest; cuts on the music's beat with a whip only where the scene changes; makes a full video or an upright Short; and leaves out black or unusable clips before the final render. |
 | `/diag` System status | Plain-words health of the server, storage and every AI or publishing service it uses. |
 
@@ -29,8 +29,8 @@ src/PoRedoMedia.Client   Blazor WebAssembly UI (Radzen), served by the Api
 src/PoRedoMedia.Shared   wire DTOs, enums, config keys, validators (shared by Api, Client and Mobile)
 src/PoRedoMedia.Movie    Create Movie's engine (script, pictures, FFmpeg render)
 src/PoRedoMedia.Mobile   MAUI phone client (not in the .slnx; CI builds the Android target)
-tests/PoRedoMedia.Unit   117 fast tests, no I/O
-tests/PoRedoMedia.Integration   50 tests against a throwaway Azurite (Docker) and real ffmpeg
+tests/PoRedoMedia.Unit   153 fast tests, no I/O
+tests/PoRedoMedia.Integration   52 tests against a throwaway Azurite (Docker) and real ffmpeg
 tests/PoRedoMedia.E2EAPI 13 in-process API contract tests
 tests/PoRedoMedia.E2EUI  19 Playwright tests against a running app
 infra/                   Bicep for the Azure resources the app runs on

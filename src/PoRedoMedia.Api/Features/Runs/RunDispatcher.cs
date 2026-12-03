@@ -348,10 +348,8 @@ public sealed class RunExecutor(
                 titling.Add(TitleAsync(output));
         }
 
-        /// <summary>
-        /// Gives a result an AI-written title and summary, then sends it again so the page shows them.
-        /// Never throws: a result without a summary is still the result, so a failure is logged and skipped.
-        /// </summary>
+        // Gives a result an AI-written title and summary, then sends it again so the page shows them.
+        // Never throws: a result without a summary is still the result, so a failure is logged and skipped.
         async Task TitleAsync(MediaItem output)
         {
             try

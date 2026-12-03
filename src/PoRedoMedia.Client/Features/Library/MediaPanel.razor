@@ -66,7 +66,7 @@
         <div class="panel-actions">
             @if (Media.Kind != MediaKind.Audio)
             {
-                <LinkButton Href="@($"?source={Media.Id}")" Text="Use as source" Icon="play_arrow" />
+                <LinkButton Href="@SourceLink.For(Media)" Text="@SourceLink.Label(Media)" Icon="@SourceLink.Icon(Media)" />
             }
             <span class="panel-icons">
                 @if (Before is not null)
@@ -132,9 +132,8 @@
     private async Task SetShaderAsync(string effect)
     {
         _shader = effect;
+        await JS.LoadAsync(Scripts.MediaShaders);
         await JS.InvokeVoidAsync("poMediaShaders.apply", _previewHost, effect);
-        if (effect != "none")
-            await JS.InvokeVoidAsync("poNebula.burst", "laser-sparks");
     }
 
     /// <summary>The actions only some items have, offered in the "More" menu.</summary>

@@ -1,5 +1,4 @@
 using System.Text;
-using Microsoft.Extensions.Configuration;
 using PoRedoMedia.Api.Common;
 
 namespace PoRedoMedia.IntegrationTests;
