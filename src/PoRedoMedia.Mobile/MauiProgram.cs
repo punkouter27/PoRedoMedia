@@ -1,5 +1,7 @@
 using System.Net;
+#if DEBUG
 using Microsoft.Extensions.Logging;
+#endif
 using Microsoft.Maui.LifecycleEvents;
 using PoRedoMedia.Mobile.Pages;
 using PoRedoMedia.Mobile.Services;
