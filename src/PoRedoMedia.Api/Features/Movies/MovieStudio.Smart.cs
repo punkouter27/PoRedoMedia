@@ -128,16 +128,17 @@ public sealed partial class MovieStudio
     /// <summary>The request with what the app decided in Auto: the series and shape, the roast and the narrator.</summary>
     private static MovieLessonRequest Decided(MovieLessonRequest request, Show show, BeatStructure structure, Pace pace, VideoPlan? plan)
     {
-        // A kids' video keeps the owner's own kids' setting (the Brutal roast and a laugh track, in the Comic voice).
-        var mix = show == Show.Kids ? MemeMix.Kids : MemeMix.Default.WithRoast(plan?.Roast ?? 2);
-        var off = show != Show.Kids && plan?.Roast == 0;
+        // Auto always roasts at the top of the slider (owner's call, 2026-12-05): Brutal, the meanest and sweariest, with
+        // the most lines, whatever the plan suggested, and never off. A kids' video keeps the owner's kids' setting (also
+        // Brutal, with a laugh track, in the Comic voice).
+        var mix = show == Show.Kids ? MemeMix.Kids : MemeMix.Default.WithRoast(MemeMix.Max);
         var style = NarratorChoice.Styles.Any(s => s.Id == plan?.Narrator) ? plan!.Narrator : show == Show.Kids ? "excited" : "warm";
         var narrator = new NarratorChoice(style, pace switch { Pace.Fast => 3, Pace.Calm => 1, _ => 2 });
         return request with
         {
             Show = show.ToString(),
             Structure = structure.ToString(),
-            RoastVoice = off ? "Off" : show == Show.Kids ? "Comic" : null,
+            RoastVoice = show == Show.Kids ? "Comic" : null,
             Mix = mix.Encode(),
             CrudeRoast = mix.Crude,
             Narrator = narrator.Encode(),
