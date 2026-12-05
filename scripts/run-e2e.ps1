@@ -1,10 +1,10 @@
 # scripts/run-e2e.ps1
 # Runs the browser tests (tests/PoRedoMedia.E2EUI) against the trimmed Release publish, the same build that deploys:
 # `dotnet publish -c Release` of the API (which carries the trimmed Blazor client), started from the publish folder in
-# the Test environment with mock AI, no Key Vault, and storage on a throwaway Azurite container.
-# Concurrent work: the Azurite container and the app each get a free port picked here (never the compose instance on
-# 10000/10002, never a fixed app port), so other sessions' apps and containers on this machine are never touched; the
-# container is removed at the end. The tests are told the app is there (E2E_REQUIRE_APP=1), so none may skip.
+# the Test environment with mock AI, no Key Vault, and storage on the real Azure test account stporedomediatest (test
+# data only; never Azurite, never the live account). Concurrent work: the app gets a free port picked here (never a
+# fixed app port), so other sessions' apps on this machine are never touched. The tests are told the app is there
+# (E2E_REQUIRE_APP=1), so none may skip.
 #
 # ffmpeg (needed by the 5 video tests): the first of -FFmpegDir, $env:FFMPEG_DIR, ffmpeg on PATH, or the portable copy
 # under %LOCALAPPDATA%\PoRedoMedia\ffmpeg. With -FetchFFmpeg and none of these, a portable build (gyan.dev "essentials")
@@ -54,20 +54,18 @@ else {
     Write-Warning 'ffmpeg: none found, so the 5 video tests will skip. Pass -FetchFFmpeg or -FFmpegDir <folder>.'
 }
 
-# --- Azurite (throwaway, free ports) -------------------------------------------------------------------------------
-$azurite = "poredomedia-e2e-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-$blobPort = Get-FreePort
-$tablePort = Get-FreePort
-docker run -d --rm --name $azurite -p "127.0.0.1:${blobPort}:10000" -p "127.0.0.1:${tablePort}:10002" `
-    mcr.microsoft.com/azure-storage/azurite:3.37.0 azurite --blobHost 0.0.0.0 --tableHost 0.0.0.0 --loose --skipApiVersionCheck | Out-Null
-if ($LASTEXITCODE -ne 0) { Write-Error 'Azurite did not start. Is Docker running?' }
-$devKey = 'Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw=='
-$storage = "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=$devKey;" +
-    "BlobEndpoint=http://127.0.0.1:$blobPort/devstoreaccount1;TableEndpoint=http://127.0.0.1:$tablePort/devstoreaccount1;"
-foreach ($i in 1..60) {
-    try { (New-Object System.Net.Sockets.TcpClient).Connect('127.0.0.1', $blobPort); break } catch { Start-Sleep -Milliseconds 500 }
+function Get-TestStorage {
+    # The real Azure test account (stporedomediatest, resource group PoRedoMedia): test data only, never the live
+    # site's, and never Azurite. TEST_STORAGE_CONNECTION_STRING wins; otherwise az login supplies it.
+    if ($env:TEST_STORAGE_CONNECTION_STRING) { return $env:TEST_STORAGE_CONNECTION_STRING }
+    $cs = az storage account show-connection-string -n stporedomediatest -g PoRedoMedia --query connectionString -o tsv
+    if ($LASTEXITCODE -ne 0 -or -not $cs) { throw 'The test storage account is not reachable. Run az login or set TEST_STORAGE_CONNECTION_STRING.' }
+    return $cs
 }
-Write-Host "Azurite: container $azurite on blob :$blobPort, table :$tablePort"
+
+# --- Storage: the Azure test account ---------------------------------------------------------------------------
+$storage = Get-TestStorage
+Write-Host 'Storage: Azure test account stporedomediatest'
 
 $app = $null
 $code = 1
@@ -102,6 +100,5 @@ try {
 }
 finally {
     if ($app) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
-    docker rm -f $azurite 2>$null | Out-Null
 }
 exit $code

@@ -3,13 +3,13 @@ using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.IntegrationTests;
 
-[Collection(AzuriteCollection.Name)]
-public sealed class DiagAndRoutingTests(AzuriteFixture azurite)
+[Collection(TestStorageCollection.Name)]
+public sealed class DiagAndRoutingTests(TestStorageFixture testStorage)
 {
-    [DockerFact]
+    [StorageFact]
     public async Task Diag_reports_every_dependency_to_anyone_and_gives_nothing_away()
     {
-        using var factory = new AppFactory(azurite.ConnectionString, settings: new()
+        using var factory = new AppFactory(testStorage.ConnectionString, settings: new()
         {
             ["KeyVault:Uri"] = "https://kv-secret-name.vault.azure.net/",
             ["AzureAd:TenantId"] = "11111111-2222-3333-4444-555555555555",
@@ -36,7 +36,7 @@ public sealed class DiagAndRoutingTests(AzuriteFixture azurite)
         // No connection string, key, address, vault, tenant, email, path or exception message.
         foreach (var secret in new[]
                  {
-                     azurite.ConnectionString, "AccountKey", "DefaultEndpointsProtocol", "devstoreaccount1", "127.0.0.1", "localhost",
+                     testStorage.ConnectionString, "AccountKey", "DefaultEndpointsProtocol", "devstoreaccount1", "127.0.0.1", "localhost",
                      "kv-secret-name", "vault.azure.net", "11111111-2222", "@example.com", "http", ":\\\\", "/home/", "Exception:", "   at ",
                  })
         {
@@ -48,10 +48,10 @@ public sealed class DiagAndRoutingTests(AzuriteFixture azurite)
         Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/health")).StatusCode);
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task An_unknown_page_is_the_apps_own_404_an_unknown_api_path_is_json_and_a_bad_form_is_a_validation_problem()
     {
-        using var factory = new AppFactory(azurite.ConnectionString);
+        using var factory = new AppFactory(testStorage.ConnectionString);
         var client = await factory.SignedInAsync($"dev|{Guid.NewGuid()}");
 
         // A browser asking for a page that does not exist gets the app (it renders "Page not found"), with a real 404.

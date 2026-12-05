@@ -3,13 +3,13 @@ using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.IntegrationTests;
 
-[Collection(AzuriteCollection.Name)]
-public sealed class PreferencesTests(AzuriteFixture azurite)
+[Collection(TestStorageCollection.Name)]
+public sealed class PreferencesTests(TestStorageFixture testStorage)
 {
-    [DockerFact]
+    [StorageFact]
     public async Task Preferences_follow_the_account_are_private_to_it_and_are_capped()
     {
-        using var factory = new AppFactory(azurite.ConnectionString);
+        using var factory = new AppFactory(testStorage.ConnectionString);
         var me = await factory.SignedInAsync($"dev|{Guid.NewGuid()}");
         var someoneElse = await factory.SignedInAsync($"dev|{Guid.NewGuid()}");
 

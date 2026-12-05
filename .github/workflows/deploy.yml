@@ -1,7 +1,7 @@
 name: Build & Deploy
 
 # PoRedoMedia's only workflow. Job `deploy`: check formatting, build (Release, warnings are errors), run the Unit and
-# Integration tiers (Integration starts its own Azurite through Testcontainers; Docker is on ubuntu-latest), publish,
+# Integration tiers (Integration uses the Azure test storage account stporedomediatest: test data only, never Azurite), publish,
 # deploy to App Service, confirm the new build is the one answering. A red check stops the deploy and the live site
 # keeps its last good build. Job `mobile`: builds the MAUI Android client so it always compiles; it never blocks the
 # deploy. E2E tiers and Bicep run locally, not here.
@@ -70,6 +70,18 @@ jobs:
           ./scripts/ci-package.ps1 -FetchTo "$env:RUNNER_TEMP/ffmpeg"
           "$env:RUNNER_TEMP/ffmpeg" >> $env:GITHUB_PATH
 
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Test storage (stporedomediatest, test data only)
+        run: |
+          cs=$(az storage account show-connection-string -n stporedomediatest -g "${{ vars.AZURE_RESOURCE_GROUP }}" --query connectionString -o tsv)
+          echo "::add-mask::$cs"
+          echo "TEST_STORAGE_CONNECTION_STRING=$cs" >> "$GITHUB_ENV"
+
       - name: Integration tests
         run: dotnet test tests/*.Integration/*.csproj -c Release --no-build
 
@@ -79,12 +91,6 @@ jobs:
       - name: Package extras (scripts/ci-package.ps1)
         shell: pwsh
         run: ./scripts/ci-package.ps1 -PublishDir publish -FFmpegDir "$env:RUNNER_TEMP/ffmpeg"
-
-      - uses: azure/login@v3
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - uses: azure/webapps-deploy@v3
         with:

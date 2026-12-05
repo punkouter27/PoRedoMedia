@@ -4,11 +4,11 @@ using PoRedoMedia.Shared.Enums;
 
 namespace PoRedoMedia.IntegrationTests;
 
-[Collection(AzuriteCollection.Name)]
-public sealed class MediaRepositoryTests(AzuriteFixture azurite)
+[Collection(TestStorageCollection.Name)]
+public sealed class MediaRepositoryTests(TestStorageFixture testStorage)
 {
     private MediaTableRepository Repository() => new(new StorageClients(new ConfigurationBuilder()
-        .AddInMemoryCollection(new Dictionary<string, string?> { ["Storage:ConnectionString"] = azurite.ConnectionString })
+        .AddInMemoryCollection(new Dictionary<string, string?> { ["Storage:ConnectionString"] = testStorage.ConnectionString })
         .Build()));
 
     private static MediaItem NewItem(UserId owner, DateTimeOffset createdAt) => new()
@@ -29,7 +29,7 @@ public sealed class MediaRepositoryTests(AzuriteFixture azurite)
         CreatedAt = createdAt,
     };
 
-    [DockerFact]
+    [StorageFact]
     public async Task Items_round_trip_list_per_user_newest_first_and_delete()
     {
         // An item round trips with every field.

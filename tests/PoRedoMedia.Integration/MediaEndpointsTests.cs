@@ -7,10 +7,10 @@ using SkiaSharp;
 
 namespace PoRedoMedia.IntegrationTests;
 
-[Collection(AzuriteCollection.Name)]
-public sealed class MediaEndpointsTests(AzuriteFixture azurite) : IDisposable
+[Collection(TestStorageCollection.Name)]
+public sealed class MediaEndpointsTests(TestStorageFixture testStorage) : IDisposable
 {
-    private readonly Lazy<AppFactory> _factory = new(() => new AppFactory(azurite.ConnectionString));
+    private readonly Lazy<AppFactory> _factory = new(() => new AppFactory(testStorage.ConnectionString));
     private static readonly HttpClient Storage = new();
 
     public void Dispose()
@@ -59,7 +59,7 @@ public sealed class MediaEndpointsTests(AzuriteFixture azurite) : IDisposable
     private static async Task<List<MediaDto>> ListAsync(HttpClient client) =>
         (await client.GetFromJsonAsync("/api/media", WireJson.Default.ListMediaDto))!;
 
-    [DockerFact]
+    [StorageFact]
     public async Task An_image_is_uploaded_listed_served_and_deleted_whole()
     {
         var client = await _factory.Value.SignedInAsync($"dev|{Guid.NewGuid()}");
@@ -83,7 +83,7 @@ public sealed class MediaEndpointsTests(AzuriteFixture azurite) : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(media.Url)).StatusCode);
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task Writing_to_the_upload_link_again_after_the_check_does_not_change_what_is_stored()
     {
         var client = await _factory.Value.SignedInAsync($"dev|{Guid.NewGuid()}");
@@ -109,7 +109,7 @@ public sealed class MediaEndpointsTests(AzuriteFixture azurite) : IDisposable
         Assert.Equal("image/png", served.Content.Headers.ContentType?.MediaType);
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task An_image_with_more_pixels_than_the_limit_is_refused_before_it_is_decoded()
     {
         var client = await _factory.Value.SignedInAsync($"dev|{Guid.NewGuid()}");
@@ -123,7 +123,7 @@ public sealed class MediaEndpointsTests(AzuriteFixture azurite) : IDisposable
         Assert.Empty(await ListAsync(client));
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task A_file_that_only_claims_to_be_an_image_is_refused_and_removed()
     {
         var client = await _factory.Value.SignedInAsync($"dev|{Guid.NewGuid()}");
@@ -134,7 +134,7 @@ public sealed class MediaEndpointsTests(AzuriteFixture azurite) : IDisposable
         Assert.Empty(await ListAsync(client));
     }
 
-    [DockerFFmpegFact]
+    [StorageFFmpegFact]
     public async Task A_video_gets_its_measured_duration_and_a_thumbnail()
     {
         var client = await _factory.Value.SignedInAsync($"dev|{Guid.NewGuid()}");
@@ -147,7 +147,7 @@ public sealed class MediaEndpointsTests(AzuriteFixture azurite) : IDisposable
         Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync(media.ThumbUrl)).StatusCode);
     }
 
-    [DockerFFmpegFact]
+    [StorageFFmpegFact]
     public async Task A_video_longer_than_a_minute_is_refused()
     {
         var client = await _factory.Value.SignedInAsync($"dev|{Guid.NewGuid()}");
@@ -158,7 +158,7 @@ public sealed class MediaEndpointsTests(AzuriteFixture azurite) : IDisposable
         Assert.Contains("1 minute", await confirmed.Content.ReadAsStringAsync());
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task One_user_cannot_confirm_read_or_delete_anothers_item()
     {
         var alice = await _factory.Value.SignedInAsync($"dev|alice-{Guid.NewGuid()}");
@@ -171,7 +171,7 @@ public sealed class MediaEndpointsTests(AzuriteFixture azurite) : IDisposable
         Assert.Single(await ListAsync(alice));
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task Pin_and_title_changes_are_kept()
     {
         var client = await _factory.Value.SignedInAsync($"dev|{Guid.NewGuid()}");
@@ -183,7 +183,7 @@ public sealed class MediaEndpointsTests(AzuriteFixture azurite) : IDisposable
         Assert.Equal(("Renamed", true), (updated.Title, updated.Pinned));
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task An_unsupported_type_is_refused_before_any_upload_link_is_issued()
     {
         var client = await _factory.Value.SignedInAsync($"dev|{Guid.NewGuid()}");
@@ -194,7 +194,7 @@ public sealed class MediaEndpointsTests(AzuriteFixture azurite) : IDisposable
         Assert.Empty(await ListAsync(client));
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task A_shared_item_is_public_until_sharing_stops_or_it_is_deleted()
     {
         var owner = await _factory.Value.SignedInAsync($"dev|{Guid.NewGuid()}");

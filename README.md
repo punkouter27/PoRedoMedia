@@ -30,7 +30,7 @@ src/PoRedoMedia.Shared   wire DTOs, enums, config keys, validators (shared by Ap
 src/PoRedoMedia.Movie    Create Movie's engine (script, pictures, FFmpeg render)
 src/PoRedoMedia.Mobile   MAUI phone client (not in the .slnx; CI builds the Android target)
 tests/PoRedoMedia.Unit   86 fast tests, no I/O
-tests/PoRedoMedia.Integration   46 tests against a throwaway Azurite (Docker) and real ffmpeg
+tests/PoRedoMedia.Integration   46 tests against the Azure test storage account stporedomediatest and real ffmpeg
 tests/PoRedoMedia.E2EAPI 13 in-process API contract tests
 tests/PoRedoMedia.E2EUI  19 Playwright tests against a running app
 infra/                   Bicep for the Azure resources the app runs on
@@ -60,9 +60,9 @@ Tests:
 
 ```bash
 dotnet test tests/PoRedoMedia.Unit
-dotnet test tests/PoRedoMedia.Integration     # skips with a message when Docker (or ffmpeg) is missing
+dotnet test tests/PoRedoMedia.Integration     # Azure test account via az login; skips with a message without it (or ffmpeg)
 dotnet test tests/PoRedoMedia.E2EAPI
-pwsh scripts/run-e2e.ps1                      # publishes Release, starts a throwaway Azurite + that build on free ports, runs the Playwright tier
+pwsh scripts/run-e2e.ps1                      # publishes Release, starts that build on a free port over the Azure test storage account, runs the Playwright tier
 ```
 
 ## How it deploys

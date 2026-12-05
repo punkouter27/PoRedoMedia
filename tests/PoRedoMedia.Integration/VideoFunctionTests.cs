@@ -9,13 +9,13 @@ using PoRedoMedia.Shared.Models;
 namespace PoRedoMedia.IntegrationTests;
 
 /// <summary>The video functions run through the real API, the real ffmpeg and mock AI.</summary>
-[Collection(AzuriteCollection.Name)]
-public sealed class VideoFunctionTests(AzuriteFixture azurite) : IDisposable
+[Collection(TestStorageCollection.Name)]
+public sealed class VideoFunctionTests(TestStorageFixture testStorage) : IDisposable
 {
     private readonly CountingDirector _director = new();
     private AppFactory? _factory;
 
-    private AppFactory Factory => _factory ??= new AppFactory(azurite.ConnectionString, services =>
+    private AppFactory Factory => _factory ??= new AppFactory(testStorage.ConnectionString, services =>
     {
         // Wraps the mock director so a test can tell whether it was asked at all.
         var mock = services.Single(d => d.ServiceType == typeof(IDirectorService));
@@ -110,7 +110,7 @@ public sealed class VideoFunctionTests(AzuriteFixture azurite) : IDisposable
         }
     }
 
-    [DockerFFmpegFact]
+    [StorageFFmpegFact]
     public async Task Both_video_functions_in_one_run_make_one_video_with_its_roast_text_and_no_captions()
     {
         var user = $"dev|{Guid.NewGuid()}";
@@ -137,7 +137,7 @@ public sealed class VideoFunctionTests(AzuriteFixture azurite) : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/media/{video.Id}/export/srt")).StatusCode);
     }
 
-    [DockerFFmpegFact]
+    [StorageFFmpegFact]
     public async Task Frames_are_described_once_and_kept_with_the_video()
     {
         var user = $"dev|{Guid.NewGuid()}";
@@ -175,7 +175,7 @@ public sealed class VideoFunctionTests(AzuriteFixture azurite) : IDisposable
         Assert.Contains(" -t 6.5 ", args, StringComparison.Ordinal);
     }
 
-    [DockerFFmpegFact]
+    [StorageFFmpegFact]
     public async Task A_trimmed_roasted_video_is_shorter_exports_and_shares()
     {
         var user = $"dev|{Guid.NewGuid()}";

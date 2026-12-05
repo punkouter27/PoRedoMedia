@@ -9,8 +9,8 @@ using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.IntegrationTests;
 
-[Collection(AzuriteCollection.Name)]
-public sealed class RunsEndpointsTests(AzuriteFixture azurite) : IDisposable
+[Collection(TestStorageCollection.Name)]
+public sealed class RunsEndpointsTests(TestStorageFixture testStorage) : IDisposable
 {
     private readonly List<AppFactory> _factories = [];
 
@@ -19,7 +19,7 @@ public sealed class RunsEndpointsTests(AzuriteFixture azurite) : IDisposable
     private AppFactory Factory(IRunStep step, int? dailyLimit = null)
     {
         var factory = new AppFactory(
-            azurite.ConnectionString,
+            testStorage.ConnectionString,
             services =>
             {
                 // Only the stand-in: these tests are about the run engine, not any real function.
@@ -68,7 +68,7 @@ public sealed class RunsEndpointsTests(AzuriteFixture azurite) : IDisposable
     private static async Task<int> UsedAsync(HttpClient client) =>
         (await client.GetFromJsonAsync("/api/quota", WireJson.Default.QuotaStatusDto))!.Used;
 
-    [DockerFact]
+    [StorageFact]
     public async Task A_valid_run_is_accepted_executed_and_costs_one_credit()
     {
         var user = $"dev|{Guid.NewGuid()}";
@@ -85,7 +85,7 @@ public sealed class RunsEndpointsTests(AzuriteFixture azurite) : IDisposable
         Assert.Equal(1, await UsedAsync(client));
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task A_refused_request_spends_nothing()
     {
         var user = $"dev|{Guid.NewGuid()}";
@@ -108,7 +108,7 @@ public sealed class RunsEndpointsTests(AzuriteFixture azurite) : IDisposable
         Assert.Empty((await client.GetFromJsonAsync("/api/runs", WireJson.Default.ListRunDto))!);
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task A_source_with_a_run_in_progress_refuses_a_second_one_without_charging()
     {
         var user = $"dev|{Guid.NewGuid()}";
@@ -127,7 +127,7 @@ public sealed class RunsEndpointsTests(AzuriteFixture azurite) : IDisposable
         Assert.Equal(HttpStatusCode.Accepted, (await StartAsync(client, source, MediaFunction.MemeCaption)).StatusCode);
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task A_user_out_of_credit_is_refused_with_the_reset_time_and_nothing_runs()
     {
         var user = $"dev|{Guid.NewGuid()}";
@@ -144,7 +144,7 @@ public sealed class RunsEndpointsTests(AzuriteFixture azurite) : IDisposable
         Assert.Equal(1, step.ExecutionsFor(user));
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task The_owner_follows_a_run_live_and_nobody_else_can_join_or_read_it()
     {
         var owner = $"dev|owner-{Guid.NewGuid()}";
@@ -177,12 +177,12 @@ public sealed class RunsEndpointsTests(AzuriteFixture azurite) : IDisposable
         Assert.True(sawOutput);
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task Runs_an_earlier_process_left_unfinished_are_resumed_at_start_unless_cut_short_too_often()
     {
         // Written straight to storage before the app starts, as a process that has since died left them.
         var storage = new StorageClients(new Microsoft.Extensions.Configuration.ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Storage:ConnectionString"] = azurite.ConnectionString }).Build());
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Storage:ConnectionString"] = testStorage.ConnectionString }).Build());
         var (media, runs) = (new Api.Features.Media.MediaTableRepository(storage), new Api.Features.Runs.RunTableRepository(storage));
         var owner = new UserId($"dev|{Guid.NewGuid()}");
         async Task<Run> LeftRunningAsync(int attempts)
@@ -244,7 +244,7 @@ public sealed class RunsEndpointsTests(AzuriteFixture azurite) : IDisposable
     /// <summary>A stand-in function: saves a copy of the current item as its output.</summary>
     private sealed class CopyStep(MediaFunction function, Task? waitFor = null) : IRunStep
     {
-        // Counted per owner: the Azurite is shared, so at start the app also resumes runs other tests left unfinished.
+        // Counted per owner: the test account is shared, so at start the app also resumes runs other tests left unfinished.
         private readonly System.Collections.Concurrent.ConcurrentQueue<string> _owners = [];
 
         public int ExecutionsFor(string user) => _owners.Count(o => o == user);

@@ -4,19 +4,19 @@ using PoRedoMedia.Api.Features.Quota;
 
 namespace PoRedoMedia.IntegrationTests;
 
-[Collection(AzuriteCollection.Name)]
-public sealed class RenderQuotaTests(AzuriteFixture azurite)
+[Collection(TestStorageCollection.Name)]
+public sealed class RenderQuotaTests(TestStorageFixture testStorage)
 {
     private RenderQuotaService Quota(int? limit = null)
     {
-        var settings = new Dictionary<string, string?> { ["Storage:ConnectionString"] = azurite.ConnectionString };
+        var settings = new Dictionary<string, string?> { ["Storage:ConnectionString"] = testStorage.ConnectionString };
         if (limit is not null)
             settings["RenderQuota:DailyLimit"] = limit.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         return new RenderQuotaService(new StorageClients(configuration), configuration, TimeProvider.System, NullLogger<RenderQuotaService>.Instance);
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task The_daily_quota_refuses_the_eleventh_run_refunds_credits_and_switches_off_at_zero()
     {
         // The eleventh run of the day is refused and other users are unaffected.

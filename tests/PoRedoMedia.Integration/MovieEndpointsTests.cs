@@ -3,16 +3,16 @@ using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.IntegrationTests;
 
-[Collection(AzuriteCollection.Name)]
-public sealed class MovieEndpointsTests(AzuriteFixture azurite)
+[Collection(TestStorageCollection.Name)]
+public sealed class MovieEndpointsTests(TestStorageFixture testStorage)
 {
-    [DockerFFmpegFact]
+    [StorageFFmpegFact]
     public async Task A_movie_is_written_edited_and_undone_and_is_private_to_the_user_who_made_it()
     {
         var root = Path.Combine(Path.GetTempPath(), $"poredomedia-movies-{Guid.NewGuid():N}");
         try
         {
-            using var factory = new AppFactory(azurite.ConnectionString, settings: new() { ["Movie:Root"] = root, ["RenderQuota:DailyLimit"] = "1" });
+            using var factory = new AppFactory(testStorage.ConnectionString, settings: new() { ["Movie:Root"] = root, ["RenderQuota:DailyLimit"] = "1" });
             var me = await factory.SignedInAsync($"dev|{Guid.NewGuid()}");
             var someoneElse = await factory.SignedInAsync($"dev|{Guid.NewGuid()}");
 

@@ -6,7 +6,7 @@
   Captures the key screens LOCALLY (never the live site) at 1366x768 and 390x844, for the current working tree
   ("after") and for a git ref ("before", default HEAD~1) or a folder of PNGs you already have (-BeforeDir).
   Each side is the trimmed Release publish (what deploys), started like scripts/run-e2e.ps1 does: Test environment,
-  mock AI, a throwaway Azurite container and the app on free ports, then removed again. The before ref is built from
+  mock AI, the Azure test storage account stporedomediatest (never Azurite) and the app on a free port. The before ref is built from
   a temporary `git worktree`, which is removed at the end.
   Signed-in screens sign in through /dev-login (Test only) as screens@localhost.
   Writes:
@@ -66,28 +66,27 @@ Add-Type -AssemblyName System.Drawing
 
 function Wait-Task($task) { $task.GetAwaiter().GetResult() }
 
-# Publishes $source (a folder with the repo), starts it with a throwaway Azurite, captures every route, stops both.
+function Get-TestStorage {
+    # The real Azure test account (stporedomediatest, resource group PoRedoMedia): test data only, never the live
+    # site's, and never Azurite. TEST_STORAGE_CONNECTION_STRING wins; otherwise az login supplies it.
+    if ($env:TEST_STORAGE_CONNECTION_STRING) { return $env:TEST_STORAGE_CONNECTION_STRING }
+    $cs = az storage account show-connection-string -n stporedomediatest -g PoRedoMedia --query connectionString -o tsv
+    if ($LASTEXITCODE -ne 0 -or -not $cs) { throw 'The test storage account is not reachable. Run az login or set TEST_STORAGE_CONNECTION_STRING.' }
+    return $cs
+}
+
+# Publishes $source (a folder with the repo), starts it on the test storage account, captures every route, stops it.
 function Invoke-Capture([string]$source, [string]$outDir) {
     New-Item -ItemType Directory -Force $outDir | Out-Null
     $publish = Join-Path $work ("publish-" + (Split-Path $outDir -Leaf))
     dotnet publish (Join-Path $source 'src/PoRedoMedia.Api/PoRedoMedia.Api.csproj') -c Release -o $publish -v q
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish of $source failed." }
 
-    $azurite = "poredomedia-shots-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-    $blobPort = Get-FreePort; $tablePort = Get-FreePort
-    docker run -d --rm --name $azurite -p "127.0.0.1:${blobPort}:10000" -p "127.0.0.1:${tablePort}:10002" `
-        mcr.microsoft.com/azure-storage/azurite:3.37.0 azurite --blobHost 0.0.0.0 --tableHost 0.0.0.0 --loose --skipApiVersionCheck | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Azurite did not start. Is Docker running?' }
     $app = $null; $playwright = $null
     try {
-        $devKey = 'Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw=='
-        $env:Storage__ConnectionString = "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=$devKey;" +
-            "BlobEndpoint=http://127.0.0.1:$blobPort/devstoreaccount1;TableEndpoint=http://127.0.0.1:$tablePort/devstoreaccount1;"
+        $env:Storage__ConnectionString = Get-TestStorage
         $env:ASPNETCORE_ENVIRONMENT = 'Test'
         $env:Mocks__UseMockAi = 'true'
-        foreach ($i in 1..60) {
-            try { (New-Object System.Net.Sockets.TcpClient).Connect('127.0.0.1', $blobPort); break } catch { Start-Sleep -Milliseconds 500 }
-        }
         $url = "http://localhost:$(Get-FreePort)"
         $app = Start-Process dotnet -PassThru -WindowStyle Hidden -WorkingDirectory $publish `
             -ArgumentList @((Join-Path $publish 'PoRedoMedia.Api.dll'), '--urls', $url)
@@ -120,7 +119,6 @@ function Invoke-Capture([string]$source, [string]$outDir) {
     finally {
         if ($playwright) { $playwright.Dispose() }
         if ($app) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
-        docker rm -f $azurite 2>$null | Out-Null
     }
 }
 

@@ -15,7 +15,7 @@ Core API, FFmpeg and several AI providers. Running, deploying and layout: [READM
   sideways scroll at 390px. `/login` shows only the title and one button.
 - `/diag` probes every service the app calls, live.
 - Storage is the real Azure account everywhere, locally too (connection string from Key Vault via `az login`),
-  never Azurite. Local runs neither resume runs nor sweep. Only test tiers use a throwaway Azurite.
+  never Azurite. Local runs neither resume runs nor sweep. Tests use the account `stporedomediatest`.
 - Test caps: Unit 100, Integration 50, E2E API 25, E2E UI 25 (today 86, 46, 13, 19).
 - Keep this file under 300 words; no CLAUDE.md.
 
@@ -24,9 +24,9 @@ Core API, FFmpeg and several AI providers. Running, deploying and layout: [READM
 dotnet format PoRedoMedia.slnx --verify-no-changes
 dotnet build PoRedoMedia.slnx -c Release
 dotnet test tests/PoRedoMedia.Unit -c Release --no-build
-dotnet test tests/PoRedoMedia.Integration -c Release --no-build   # Docker
+dotnet test tests/PoRedoMedia.Integration -c Release --no-build   # az login
 dotnet test tests/PoRedoMedia.E2EAPI -c Release --no-build
-pwsh scripts/run-e2e.ps1 -FetchFFmpeg                              # Docker
+pwsh scripts/run-e2e.ps1 -FetchFFmpeg                              # az login
 ```
 
 ## Deliberate deviations

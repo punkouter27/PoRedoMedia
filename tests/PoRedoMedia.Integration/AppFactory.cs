@@ -5,7 +5,7 @@ using PoRedoMedia.Api.Common;
 namespace PoRedoMedia.IntegrationTests;
 
 /// <summary>
-/// The real app over a throwaway Azurite, with header-driven fake sign-in and mock AI.
+/// The real app over the test storage account (stporedomediatest), with header-driven fake sign-in and mock AI.
 /// </summary>
 public sealed class AppFactory(
     string storageConnectionString,

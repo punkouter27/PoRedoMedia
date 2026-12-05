@@ -5,13 +5,13 @@ using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.IntegrationTests;
 
-[Collection(AzuriteCollection.Name)]
-public sealed class PublishingTests(AzuriteFixture azurite)
+[Collection(TestStorageCollection.Name)]
+public sealed class PublishingTests(TestStorageFixture testStorage)
 {
-    [DockerFact]
+    [StorageFact]
     public async Task A_site_is_connected_by_its_own_sign_in_kept_encrypted_for_that_user_only_and_disconnected()
     {
-        using var factory = new AppFactory(azurite.ConnectionString);
+        using var factory = new AppFactory(testStorage.ConnectionString);
         var userId = $"dev|{Guid.NewGuid()}";
         var me = await factory.SignedInAsync(userId);
         var someoneElse = await factory.SignedInAsync($"dev|{Guid.NewGuid()}");
@@ -40,7 +40,7 @@ public sealed class PublishingTests(AzuriteFixture azurite)
         Assert.False((await someoneElse.GetFromJsonAsync("/api/publish/status", WireJson.Default.PublishStatusDto))!.YouTube.Connected);
 
         // Stored encrypted: the table never holds the refresh token as it is.
-        var table = new TableClient(azurite.ConnectionString, "PlatformTokens");
+        var table = new TableClient(testStorage.ConnectionString, "PlatformTokens");
         var rows = table.QueryAsync<TableEntity>(e => e.RowKey == "YouTube");
         var found = false;
         await foreach (var row in rows)

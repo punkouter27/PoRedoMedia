@@ -103,5 +103,21 @@ resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01'
   }
 }
 
+// Test data only: the Integration tier, scripts/run-e2e.ps1 and scripts/screenshots.ps1 (never Azurite, never the live account).
+resource testStorage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: '${storageName}test'
+  location: location
+  kind: 'StorageV2'
+  sku: {
+    name: 'Standard_LRS'
+  }
+  properties: {
+    accessTier: 'Hot'
+    minimumTlsVersion: 'TLS1_2'
+    supportsHttpsTrafficOnly: true
+    allowBlobPublicAccess: false
+  }
+}
+
 output appUrl string = 'https://${app.properties.defaultHostName}'
 output appPrincipalId string = app.identity.principalId

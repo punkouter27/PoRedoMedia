@@ -9,13 +9,13 @@ using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.IntegrationTests;
 
-[Collection(AzuriteCollection.Name)]
-public sealed class HousekeepingTests(AzuriteFixture azurite)
+[Collection(TestStorageCollection.Name)]
+public sealed class HousekeepingTests(TestStorageFixture testStorage)
 {
-    [DockerFact]
+    [StorageFact]
     public async Task One_sweep_recovers_a_lost_run_deletes_only_what_is_expired_and_unpinned_and_drops_retired_storage()
     {
-        using var factory = new AppFactory(azurite.ConnectionString);
+        using var factory = new AppFactory(testStorage.ConnectionString);
         var services = factory.Services;
         var (media, runs, blobs, links, quota) = (
             services.GetRequiredService<IMediaRepository>(), services.GetRequiredService<IRunRepository>(),

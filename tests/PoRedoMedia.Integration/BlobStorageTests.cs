@@ -3,16 +3,16 @@ using PoRedoMedia.Api.Common;
 
 namespace PoRedoMedia.IntegrationTests;
 
-[Collection(AzuriteCollection.Name)]
-public sealed class BlobStorageTests(AzuriteFixture azurite)
+[Collection(TestStorageCollection.Name)]
+public sealed class BlobStorageTests(TestStorageFixture testStorage)
 {
     private BlobStorageService Blobs() => new(Clients());
 
     private StorageClients Clients() => new(new ConfigurationBuilder()
-        .AddInMemoryCollection(new Dictionary<string, string?> { ["Storage:ConnectionString"] = azurite.ConnectionString })
+        .AddInMemoryCollection(new Dictionary<string, string?> { ["Storage:ConnectionString"] = testStorage.ConnectionString })
         .Build());
 
-    [DockerFact]
+    [StorageFact]
     public async Task A_blob_round_trips_and_a_prefix_delete_removes_everything_under_it()
     {
         var blobs = Blobs();
@@ -29,7 +29,7 @@ public sealed class BlobStorageTests(AzuriteFixture azurite)
         Assert.False(await blobs.ExistsAsync(prefix + "frames/0.txt"));
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task An_upload_link_accepts_one_put_and_a_read_link_serves_it_back()
     {
         var clients = Clients();

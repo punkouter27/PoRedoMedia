@@ -240,7 +240,7 @@ try
         .AddAdditionalAssemblies(typeof(PoRedoMedia.Client.Routes).Assembly)
         .AllowAnonymous();
 
-    // Blob CORS. Test runs on a throwaway Azurite that starts without rules, so it allows any origin. Development uses
+    // Blob CORS. Test runs on the Azure test account stporedomediatest (test data only), so it allows any origin. Development uses
     // the real Azure account (shared with the deployed app): it only adds this host's origin to the rules
     // infra/main.bicep sets, never replacing them.
     if (app.Environment.IsDevOrTest()

@@ -8,10 +8,10 @@ using SkiaSharp;
 namespace PoRedoMedia.IntegrationTests;
 
 /// <summary>Real functions run through the real API against mock AI.</summary>
-[Collection(AzuriteCollection.Name)]
-public sealed class ImageFunctionTests(AzuriteFixture azurite) : IDisposable
+[Collection(TestStorageCollection.Name)]
+public sealed class ImageFunctionTests(TestStorageFixture testStorage) : IDisposable
 {
-    private readonly Lazy<AppFactory> _factory = new(() => new AppFactory(azurite.ConnectionString));
+    private readonly Lazy<AppFactory> _factory = new(() => new AppFactory(testStorage.ConnectionString));
 
     public void Dispose()
     {
@@ -57,7 +57,7 @@ public sealed class ImageFunctionTests(AzuriteFixture azurite) : IDisposable
         return run;
     }
 
-    [DockerTheory]
+    [StorageTheory]
     [InlineData("ai", null)]
     [InlineData("text", "MemeCaption.top=hello there")]
     [InlineData("template", "MemeCaption.template=drake;MemeCaption.zone0=old way;MemeCaption.zone1=new way")]
@@ -85,7 +85,7 @@ public sealed class ImageFunctionTests(AzuriteFixture azurite) : IDisposable
         Assert.True(white > 100, "the saved image has no caption drawn on it");
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task Options_a_step_would_refuse_are_refused_up_front_and_cost_nothing()
     {
         var user = $"dev|{Guid.NewGuid()}";
@@ -111,7 +111,7 @@ public sealed class ImageFunctionTests(AzuriteFixture azurite) : IDisposable
         Assert.Equal(0, (await client.GetFromJsonAsync("/api/quota", WireJson.Default.QuotaStatusDto))!.Used);
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task Restyle_then_meme_caption_makes_two_images_and_the_meme_is_drawn_on_the_restyled_one()
     {
         var user = $"dev|{Guid.NewGuid()}";
@@ -134,7 +134,7 @@ public sealed class ImageFunctionTests(AzuriteFixture azurite) : IDisposable
         Assert.Equal(2.0, (double)size.Width / size.Height, precision: 1);
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task Bulk_styles_draws_one_picture_per_prompt_sent_or_else_per_saved_prompt()
     {
         var user = $"dev|{Guid.NewGuid()}";
@@ -165,11 +165,11 @@ public sealed class ImageFunctionTests(AzuriteFixture azurite) : IDisposable
         Assert.Equal(["Mine: only this one"], await client.GetFromJsonAsync("/api/bulk-prompts", WireJson.Default.ListString));
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task A_description_written_on_the_device_means_the_server_never_looks_at_the_picture()
     {
         var vision = new CountingVision();
-        using var factory = new AppFactory(azurite.ConnectionString, services =>
+        using var factory = new AppFactory(testStorage.ConnectionString, services =>
         {
             services.RemoveAll<IVisionService>();
             services.AddSingleton<IVisionService>(vision);
@@ -215,7 +215,7 @@ public sealed class ImageFunctionTests(AzuriteFixture azurite) : IDisposable
         }
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task Rap_roast_saves_the_track_with_its_lyrics()
     {
         var user = $"dev|{Guid.NewGuid()}";
@@ -232,7 +232,7 @@ public sealed class ImageFunctionTests(AzuriteFixture azurite) : IDisposable
         Assert.NotEmpty(run.Notes);
     }
 
-    [DockerFFmpegFact]
+    [StorageFFmpegFact]
     public async Task All_stackable_functions_in_one_run_chain_their_pictures_and_the_roast_and_clip_use_the_final_one()
     {
         var user = $"dev|{Guid.NewGuid()}";
@@ -256,11 +256,11 @@ public sealed class ImageFunctionTests(AzuriteFixture azurite) : IDisposable
         Assert.Equal(System.Net.HttpStatusCode.Redirect, (await client.GetAsync(made[3].ThumbUrl)).StatusCode);
     }
 
-    [DockerFact]
+    [StorageFact]
     public async Task A_roast_the_music_provider_refuses_twice_ends_with_the_lyrics_in_a_note_and_no_audio()
     {
         var refusing = new RefusingMusic();
-        using var factory = new AppFactory(azurite.ConnectionString, services =>
+        using var factory = new AppFactory(testStorage.ConnectionString, services =>
         {
             services.RemoveAll<IMusicGenerationService>();
             services.AddSingleton<IMusicGenerationService>(refusing);
