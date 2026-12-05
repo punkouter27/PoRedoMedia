@@ -24,8 +24,9 @@ public sealed class LoginPage(ApiClient api, Session session, EntraAuthService e
         base.OnAppearing();
         Title = "Sign in";
         Shell.SetTabBarIsVisible(this, false);
+        Shell.SetNavBarIsVisible(this, false);
         Entry email = new() { Placeholder = "dev@example.com", Text = "dev@example.com", Keyboard = Keyboard.Email };
-        VerticalStackLayout body = Ui.Stack(14, Ui.H1("PoRedoMedia"), Ui.Text("Remix photos and videos with AI."), Ui.Primary("Continue with Microsoft", MicrosoftAsync));
+        VerticalStackLayout body = Ui.Stack(14, Ui.Hero("PoRedoMedia", "Remix photos and videos with AI."), Ui.Primary("Continue with Microsoft", MicrosoftAsync));
         if (MobileConfig.DevLoginAllowed)
         {
             body.Add(email);
@@ -44,7 +45,7 @@ public sealed class LoginPage(ApiClient api, Session session, EntraAuthService e
         }
 
         body.Add(_status);
-        Content = new ScrollView { Content = body, Padding = 20 };
+        Content = new ScrollView { Content = body, Padding = new Thickness(24, 120, 24, 24) };
     }
 
     private async Task MicrosoftAsync()
@@ -90,7 +91,7 @@ public sealed class SettingsPage(ApiClient api, Session session, MobileConfig co
     {
         base.OnAppearing();
         Title = "Settings";
-        VerticalStackLayout body = Ui.Stack(10, Ui.H1("Settings"));
+        VerticalStackLayout body = Ui.Stack(10);
         Content = new ScrollView { Content = body, Padding = 16 };
         bool signedIn = await session.RefreshAsync() && session.Quota is not null;
         VerticalStackLayout account = Ui.Stack(6, Ui.H2("Account"));
