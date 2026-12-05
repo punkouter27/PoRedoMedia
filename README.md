@@ -29,27 +29,29 @@ src/PoRedoMedia.Client   Blazor WebAssembly UI (Radzen), served by the Api
 src/PoRedoMedia.Shared   wire DTOs, enums, config keys, validators (shared by Api, Client and Mobile)
 src/PoRedoMedia.Movie    Create Movie's engine (script, pictures, FFmpeg render)
 src/PoRedoMedia.Mobile   MAUI phone client (not in the .slnx; CI builds the Android target)
-tests/PoRedoMedia.Unit   153 fast tests, no I/O
-tests/PoRedoMedia.Integration   52 tests against a throwaway Azurite (Docker) and real ffmpeg
+tests/PoRedoMedia.Unit   86 fast tests, no I/O
+tests/PoRedoMedia.Integration   46 tests against a throwaway Azurite (Docker) and real ffmpeg
 tests/PoRedoMedia.E2EAPI 13 in-process API contract tests
 tests/PoRedoMedia.E2EUI  19 Playwright tests against a running app
 infra/                   Bicep for the Azure resources the app runs on
-docs/                    architecture.md, publishing-setup.md
-SCREENSHOTS/             before/after pages of UI changes ({YYMMDD}-{feature}.html + .png), made by scripts/screenshots.ps1
+SCREENSHOTS/             before/after pages of UI changes ({YYMMDD}-{feature}.html + .png), created by scripts/screenshots.ps1 when run
 ```
 
-More detail: [docs/architecture.md](docs/architecture.md). Rules for agents and contributors: [AGENTS.md](AGENTS.md).
+Rules for agents and contributors: [AGENTS.md](AGENTS.md).
 
 ## Run it locally
 
-Needs the .NET SDK from `global.json`, Docker Desktop (Azurite) and, for video work, `ffmpeg` on PATH.
+Needs the .NET SDK from `global.json`, `az login` and, for video work, `ffmpeg` on PATH.
 
 ```bash
-docker compose up -d                          # Azurite: local Blob + Table storage
+az login
 dotnet run --project src/PoRedoMedia.Api      # http://localhost:4100
 ```
 
-Development uses Azurite for storage and reads AI keys from Key Vault `kv-poshared2` through your `az login`. For a
+Development works on real data: it reads the storage connection string and AI keys from Key Vault `kv-poshared2`
+through your `az login` and uses the same Azure storage account (`stporedomedia2`) as the live site, never Azurite.
+A local run does not resume the live site's unfinished runs or sweep old items (`appsettings.Development.json`), and
+adds only `http://localhost:4100` to the account's blob CORS. For a
 key-free run with stand-in AI, set `ASPNETCORE_ENVIRONMENT=Test` and `Mocks__UseMockAi=true` (that is what
 `scripts/run-e2e.ps1` does), then sign in by opening `/dev-login?email=you@example.com&returnUrl=/` (Development and Test only: a 404 in Production, and
 it returns only to a path on this site). The sign-in page itself has one button, Microsoft's, in every environment.

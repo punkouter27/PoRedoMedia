@@ -17,41 +17,42 @@ public sealed class RenderQuotaTests(AzuriteFixture azurite)
     }
 
     [DockerFact]
-    public async Task The_eleventh_run_of_the_day_is_refused_and_other_users_are_unaffected()
+    public async Task The_daily_quota_refuses_the_eleventh_run_refunds_credits_and_switches_off_at_zero()
     {
-        var quota = Quota();
-        var user = new UserId($"dev|{Guid.NewGuid()}");
+        // The eleventh run of the day is refused and other users are unaffected.
+        {
+            var quota = Quota();
+            var user = new UserId($"dev|{Guid.NewGuid()}");
 
-        for (var run = 1; run <= 10; run++)
-            Assert.True((await quota.TryConsumeAsync(user)).Allowed, $"run {run} should be allowed");
+            for (var run = 1; run <= 10; run++)
+                Assert.True((await quota.TryConsumeAsync(user)).Allowed, $"run {run} should be allowed");
 
-        var (allowed, status) = await quota.TryConsumeAsync(user);
-        Assert.False(allowed);
-        Assert.Equal((10, 10, 0), (status.Used, status.Limit, status.Remaining));
-        Assert.True(status.ResetsAt > DateTimeOffset.UtcNow);
-        Assert.True((await quota.TryConsumeAsync(new UserId($"dev|{Guid.NewGuid()}"))).Allowed);
-    }
+            var (allowed, status) = await quota.TryConsumeAsync(user);
+            Assert.False(allowed);
+            Assert.Equal((10, 10, 0), (status.Used, status.Limit, status.Remaining));
+            Assert.True(status.ResetsAt > DateTimeOffset.UtcNow);
+            Assert.True((await quota.TryConsumeAsync(new UserId($"dev|{Guid.NewGuid()}"))).Allowed);
+        }
 
-    [DockerFact]
-    public async Task A_refunded_credit_can_be_spent_again()
-    {
-        var quota = Quota(limit: 1);
-        var user = new UserId($"dev|{Guid.NewGuid()}");
-        Assert.True((await quota.TryConsumeAsync(user)).Allowed);
-        Assert.False((await quota.TryConsumeAsync(user)).Allowed);
+        // A refunded credit can be spent again.
+        {
+            var quota = Quota(limit: 1);
+            var user = new UserId($"dev|{Guid.NewGuid()}");
+            Assert.True((await quota.TryConsumeAsync(user)).Allowed);
+            Assert.False((await quota.TryConsumeAsync(user)).Allowed);
 
-        await quota.RefundAsync(user);
+            await quota.RefundAsync(user);
 
-        Assert.True((await quota.TryConsumeAsync(user)).Allowed);
-    }
+            Assert.True((await quota.TryConsumeAsync(user)).Allowed);
+        }
 
-    [DockerFact]
-    public async Task A_limit_of_zero_switches_the_quota_off()
-    {
-        var quota = Quota(limit: 0);
-        var user = new UserId($"dev|{Guid.NewGuid()}");
+        // A limit of zero switches the quota off.
+        {
+            var quota = Quota(limit: 0);
+            var user = new UserId($"dev|{Guid.NewGuid()}");
 
-        Assert.True((await quota.TryConsumeAsync(user)).Allowed);
-        Assert.True((await quota.GetStatusAsync(user)).Unlimited);
+            Assert.True((await quota.TryConsumeAsync(user)).Allowed);
+            Assert.True((await quota.GetStatusAsync(user)).Unlimited);
+        }
     }
 }

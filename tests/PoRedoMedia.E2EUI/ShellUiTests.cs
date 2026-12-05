@@ -6,12 +6,41 @@ namespace PoRedoMedia.E2EUI;
 
 /// <summary>
 /// The shell every page shares (Layout/MainLayout, the one layout): Radzen's stylesheet first and once, no navigation
-/// signed out, the exact email top-right signed in, one h1 and a footer stamp on every page, and no axe violations
-/// at laptop and phone width, signed in and out.
+/// signed out, the exact email top-right signed in, one h1 and a footer stamp on every page, no overlap or sideways
+/// scroll (390px included), and no axe violations at laptop and phone width, signed in and out.
 /// </summary>
 public sealed class ShellUiTests : UiTestBase
 {
     private static readonly (int Width, int Height)[] Sizes = [(1366, 768), (390, 844)];
+
+    /// <summary>
+    /// The Po shell's geometry: title top-left, the email (or Sign in) top-right without touching it, the vYYMMDD stamp
+    /// at the right below the content, and no horizontal scroll anywhere (the page or the scrolling body).
+    /// </summary>
+    private static async Task AssertShellLayoutAsync(IPage page, int width, string where)
+    {
+        var m = await page.EvaluateAsync<double[]>(@"() => {
+            const box = s => { const e = document.querySelector(s); if (!e) return [-1, -1, -1, -1];
+                               const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+            const body = document.querySelector('.rz-body') || document.documentElement;
+            return [document.documentElement.scrollWidth, window.innerWidth, body.scrollWidth, body.clientWidth,
+                    ...box('.po-header__title'), ...box('.po-header__email, .po-header__actions .po-link-btn'),
+                    ...box('footer.po-version'), ...box('main')];
+        }");
+        var (pageScroll, viewport, bodyScroll, bodyClient) = (m[0], m[1], m[2], m[3]);
+        double[] title = m[4..8], right = m[8..12], stamp = m[12..16], main = m[16..20];
+        Assert.True(pageScroll <= viewport, $"{where} @{width}: the page scrolls sideways ({pageScroll} > {viewport})");
+        Assert.True(bodyScroll <= bodyClient + 1, $"{where} @{width}: the body scrolls sideways ({bodyScroll} > {bodyClient})");
+        Assert.True(title[0] < width * 0.25 && title[1] < 60, $"{where} @{width}: the title is not top-left ({title[0]},{title[1]})");
+        if (right[0] >= 0)
+        {
+            Assert.True(right[2] > width * 0.6 && right[1] < 60, $"{where} @{width}: email/Sign in is not top-right ({right[2]},{right[1]})");
+            Assert.True(title[2] <= right[0], $"{where} @{width}: the title ({title[2]}) runs into the email/Sign in ({right[0]})");
+        }
+
+        Assert.True(stamp[2] > width * 0.8, $"{where} @{width}: the version stamp is not at the right ({stamp[2]})");
+        Assert.True(stamp[1] >= main[3] - 1, $"{where} @{width}: the version stamp ({stamp[1]}) overlaps the content (ends {main[3]})");
+    }
 
     [LiveServerFact]
     public async Task Radzen_css_is_the_first_stylesheet_loads_once_and_the_app_css_still_wins()
@@ -76,6 +105,7 @@ public sealed class ShellUiTests : UiTestBase
                 await Assertions.Expect(page.Locator(".bottom-nav, .shell-nav")).ToHaveCountAsync(0);
                 await Assertions.Expect(page.Locator("h1")).ToHaveCountAsync(1);
                 await Assertions.Expect(page.Locator("footer.po-version")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^v\d{6}$"));
+                await AssertShellLayoutAsync(page, width, path);
                 if (path is "/login" or "/gallery")
                 {
                     // The sign-in page: the name and exactly one button, Microsoft's, in every environment.
@@ -106,6 +136,7 @@ public sealed class ShellUiTests : UiTestBase
             Assert.True(box.Y < 60, $"the email is not in the header at {width}px (y {box.Y})");
             await Assertions.Expect(page.Locator("h1")).ToHaveCountAsync(1);
             await Assertions.Expect(page.Locator("footer.po-version")).ToHaveCountAsync(1);
+            await AssertShellLayoutAsync(page, width, "/gallery signed in");
             await page.CloseAsync();
         }
     }

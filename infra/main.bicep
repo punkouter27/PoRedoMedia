@@ -91,7 +91,8 @@ resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01'
     cors: {
       corsRules: [
         {
-          allowedOrigins: ['https://${appName}.azurewebsites.net']
+          // The local dev loop (http://localhost:4100) uses this account too: real data in development, no Azurite.
+          allowedOrigins: ['https://${appName}.azurewebsites.net', 'http://localhost:4100']
           allowedMethods: ['PUT', 'GET', 'HEAD', 'OPTIONS']
           allowedHeaders: ['x-ms-*', 'content-type', 'content-length']
           exposedHeaders: ['ETag']

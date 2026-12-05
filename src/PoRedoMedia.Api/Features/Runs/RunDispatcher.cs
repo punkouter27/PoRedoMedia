@@ -80,7 +80,7 @@ public sealed partial class RunDispatcher(
     {
         try
         {
-            if (!storage.IsConfigured)
+            if (!storage.IsConfigured || configuration?.GetValue<bool?>(ConfigKeys.RunsResumeUnfinished) == false)
                 return;
 
             foreach (var run in (await runs.ListUnfinishedAsync(ct)).OrderBy(r => r.CreatedAt))

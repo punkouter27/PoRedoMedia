@@ -34,6 +34,16 @@ if (args.Length > 0 && args[0] == "seed-sounds")
         .AddJsonFile("appsettings.Development.json", optional: true)
         .AddEnvironmentVariables()
         .Build();
+    // The storage connection string lives in Key Vault (also for local runs: real storage, no Azurite).
+    if (seedConfiguration[ConfigKeys.KeyVaultUri] is { Length: > 0 } seedVault)
+    {
+        seedConfiguration = new ConfigurationBuilder()
+            .AddConfiguration(seedConfiguration)
+            .AddAzureKeyVault(new Uri(seedVault), new Azure.Identity.DefaultAzureCredential(
+                new Azure.Identity.DefaultAzureCredentialOptions { ExcludeManagedIdentityCredential = true }),
+                new PrefixKeyVaultSecretManager("PoRedoMedia"))
+            .Build();
+    }
     return await SeedSoundsCommand.RunAsync(args[1..], seedConfiguration);
 }
 
@@ -230,14 +240,18 @@ try
         .AddAdditionalAssemblies(typeof(PoRedoMedia.Client.Routes).Assembly)
         .AllowAnonymous();
 
-    // Local Azurite starts without CORS rules; configure them only in Dev/Test. Production blob CORS
-    // is pinned to the App Service origin in infra/main.bicep and never overwritten with '*' at runtime.
+    // Blob CORS. Test runs on a throwaway Azurite that starts without rules, so it allows any origin. Development uses
+    // the real Azure account (shared with the deployed app): it only adds this host's origin to the rules
+    // infra/main.bicep sets, never replacing them.
     if (app.Environment.IsDevOrTest()
         && app.Services.GetRequiredService<StorageClients>() is { IsConfigured: true } storage)
     {
         try
         {
-            await storage.AllowBrowserAccessAsync("*");
+            if (app.Environment.IsDevelopment())
+                await storage.AddBrowserOriginAsync(PoEnvironments.LocalOrigin);
+            else
+                await storage.AllowBrowserAccessAsync("*");
         }
         catch (Exception ex) when (ex is Azure.RequestFailedException or AggregateException)
         {

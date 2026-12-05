@@ -30,7 +30,7 @@ public static class KeyVaultExtensions
 
             // Built separately so a failed load leaves no half-added source behind.
             var secrets = new ConfigurationBuilder()
-                .AddAzureKeyVault(new Uri(uri), credential, new PrefixKeyVaultSecretManager("PoRedoMedia", localStorage: builder.Environment.IsDevelopment()))
+                .AddAzureKeyVault(new Uri(uri), credential, new PrefixKeyVaultSecretManager("PoRedoMedia"))
                 .Build();
             builder.Configuration.AddConfiguration(secrets);
             Loaded = true;
@@ -49,18 +49,15 @@ public static class KeyVaultExtensions
 /// Maps <c>PoRedoMedia--AiFoundry--Key</c> to <c>AiFoundry:Key</c>. Every other secret in the
 /// shared vault belongs to another app and is not loaded, including the unprefixed
 /// <c>AzureAd--*</c> pair: this app signs in with its own registration.
+/// The storage secret is loaded on a developer's machine too: local runs use the real Azure storage account (owner
+/// rule: real data in development, never Azurite).
 /// </summary>
-/// <param name="localStorage">
-/// True on a developer's machine: the vault's storage secret is the deployed app's account, and a
-/// local run must keep using the local emulator rather than write into it.
-/// </param>
-internal sealed class PrefixKeyVaultSecretManager(string prefix, bool localStorage = false) : KeyVaultSecretManager
+internal sealed class PrefixKeyVaultSecretManager(string prefix) : KeyVaultSecretManager
 {
     private readonly string _prefix = prefix + "--";
 
     public override bool Load(SecretProperties secret) =>
-        secret.Name.StartsWith(_prefix, StringComparison.OrdinalIgnoreCase)
-        && !(localStorage && secret.Name.StartsWith(_prefix + "Storage--", StringComparison.OrdinalIgnoreCase));
+        secret.Name.StartsWith(_prefix, StringComparison.OrdinalIgnoreCase);
 
     public override string GetKey(KeyVaultSecret secret) =>
         secret.Name[_prefix.Length..].Replace("--", ConfigurationPath.KeyDelimiter);

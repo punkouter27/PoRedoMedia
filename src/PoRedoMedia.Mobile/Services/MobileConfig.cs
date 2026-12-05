@@ -47,8 +47,8 @@ public sealed class MobileConfig
         false;
 #endif
 
-    // Debug: scripts/mobile-dev.ps1 runs adb reverse for the API (device :5000 → PC :4100) and for Azurite's blob port
-    // (10000), so the upload and download links the API hands out (127.0.0.1:10000) work from the phone too.
+    // Debug: scripts/mobile-dev.ps1 runs adb reverse for the API (device :5000 → PC :4100). Upload and download links
+    // point at the real Azure storage account, which the phone reaches directly.
     public static string GetDefaultBaseUrl() =>
 #if DEBUG
         DeviceInfo.Current.Platform == DevicePlatform.Android ? "http://localhost:5000" : "http://localhost:4100";

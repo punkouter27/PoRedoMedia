@@ -103,9 +103,9 @@ public static class PublishingEndpoints
 
     public static async Task<PublishStatusDto> StatusAsync(UserId owner, IYouTubePublisher youTube, ITikTokPublisher tikTok, PlatformTokenStore tokens, CancellationToken ct) => new(
         new(youTube.Configured, youTube.Configured && await tokens.GetAsync(owner, Platform.YouTube, ct) is not null, false,
-            youTube.Configured ? null : "YouTube publishing needs this server's Google OAuth client: set YouTube:ClientId and YouTube:ClientSecret (see docs/publishing-setup.md)."),
+            youTube.Configured ? null : "YouTube publishing needs this server's Google OAuth client: set YouTube:ClientId and YouTube:ClientSecret (Key Vault PoRedoMedia--YouTube--*)."),
         new(tikTok.Configured, tikTok.Configured && await tokens.GetAsync(owner, Platform.TikTok, ct) is not null, tikTok.DirectPost,
-            tikTok.Configured ? null : "TikTok publishing needs this server's TikTok app: set TikTok:ClientKey and TikTok:ClientSecret (see docs/publishing-setup.md)."));
+            tikTok.Configured ? null : "TikTok publishing needs this server's TikTok app: set TikTok:ClientKey and TikTok:ClientSecret (Key Vault PoRedoMedia--TikTok--*)."));
 
     private static bool TryPlatform(string text, out Platform platform) => Enum.TryParse(text, ignoreCase: true, out platform) && Enum.IsDefined(platform);
 

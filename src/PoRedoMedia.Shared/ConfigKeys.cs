@@ -29,6 +29,12 @@ public static class ConfigKeys
     public const string RetentionDays = "Retention:Days";
     public const string HousekeepingEnabled = "Housekeeping:Enabled";
 
+    /// <summary>
+    /// False on a developer's machine: it shares the deployed storage account, so it must not queue again the runs the
+    /// deployed app has in flight. Default true.
+    /// </summary>
+    public const string RunsResumeUnfinished = "Runs:ResumeUnfinished";
+
     /// <summary>Where traces, logs and metrics go. Empty = not sent anywhere.</summary>
     public const string ApplicationInsightsConnectionString = "ApplicationInsights:ConnectionString";
 
@@ -55,7 +61,7 @@ public static class ConfigKeys
     public const string VisionSecondOpinion = "Vision:SecondOpinion";
 
     /// <summary>
-    /// Publish to TikTok (docs/publishing-setup.md): the TikTok developer app's client key and secret (Key Vault
+    /// Publish to TikTok: the TikTok developer app's client key and secret (Key Vault
     /// PoRedoMedia--TikTok--ClientKey / --ClientSecret). Absent = TikTok is not offered.
     /// </summary>
     public const string TikTokClientKey = "TikTok:ClientKey";

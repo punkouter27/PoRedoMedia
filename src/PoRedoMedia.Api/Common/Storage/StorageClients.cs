@@ -86,6 +86,27 @@ public sealed class StorageClients(IConfiguration configuration)
     /// <summary>One cheap round trip to the account, for the readiness probe.</summary>
     public Task PingAsync(CancellationToken ct) => new BlobServiceClient(ConnectionString).GetPropertiesAsync(ct);
 
+    /// <summary>
+    /// Adds one origin to the account's blob CORS rules, keeping every rule already there (the deployed app's own). Does
+    /// nothing when a rule already allows it.
+    /// </summary>
+    public async Task AddBrowserOriginAsync(string origin, CancellationToken ct = default)
+    {
+        var service = new BlobServiceClient(ConnectionString);
+        var properties = (await service.GetPropertiesAsync(ct)).Value;
+        if (properties.Cors.Any(r => r.AllowedOrigins.Split(',').Any(o => o.Trim() is "*" || o.Trim().Equals(origin, StringComparison.OrdinalIgnoreCase))))
+            return;
+        properties.Cors.Add(new BlobCorsRule
+        {
+            AllowedOrigins = origin,
+            AllowedMethods = "PUT,GET,HEAD,OPTIONS",
+            AllowedHeaders = "x-ms-*,content-type,content-length",
+            ExposedHeaders = "ETag",
+            MaxAgeInSeconds = 3600,
+        });
+        await service.SetPropertiesAsync(properties, ct);
+    }
+
     /// <summary>Allows the browser to upload to and read from blob storage from the app's origins.</summary>
     public async Task AllowBrowserAccessAsync(string allowedOrigins, CancellationToken ct = default)
     {

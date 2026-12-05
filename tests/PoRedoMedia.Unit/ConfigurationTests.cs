@@ -35,10 +35,8 @@ public sealed class ConfigurationTests
         Assert.False(manager.Load(SecretModelFactory.SecretProperties(name: "AzureAd--ClientId")));
         Assert.False(manager.Load(SecretModelFactory.SecretProperties(name: "PoMemeVideo--AiFoundry--Key")));
 
-        // A developer's machine never takes the deployed app's storage account from the vault.
-        var storage = SecretModelFactory.SecretProperties(name: "PoRedoMedia--Storage--ConnectionString");
-        Assert.True(manager.Load(storage));
-        Assert.False(new PrefixKeyVaultSecretManager("PoRedoMedia", localStorage: true).Load(storage));
+        // Local runs use the real storage account too (no Azurite), so its secret is always loaded.
+        Assert.True(manager.Load(SecretModelFactory.SecretProperties(name: "PoRedoMedia--Storage--ConnectionString")));
     }
 
     [Fact]

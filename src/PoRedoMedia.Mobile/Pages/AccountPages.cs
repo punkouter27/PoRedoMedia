@@ -121,7 +121,7 @@ public sealed class SettingsPage(ApiClient api, Session session, MobileConfig co
         Entry clientId = new() { Text = config.EntraClientId, Placeholder = "Entra app client id" };
         body.Add(Ui.Card(Ui.Stack(6,
             Ui.H2("Server"),
-            Ui.Muted($"Microsoft sign-in needs the redirect {MobileConfig.RedirectUri} on the app registration. Debug: scripts/mobile-dev.ps1 (maps the API and Azurite's blob port)."),
+            Ui.Muted($"Microsoft sign-in needs the redirect {MobileConfig.RedirectUri} on the app registration. Debug: scripts/mobile-dev.ps1 (maps the API port)."),
             baseUrl, clientId,
             Ui.Secondary("Save", () =>
             {

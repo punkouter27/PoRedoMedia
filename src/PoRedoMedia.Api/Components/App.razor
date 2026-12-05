@@ -21,6 +21,19 @@
     @* The client's component styles, linked directly: the host's PoRedoMedia.Api.styles.css only @imports this file,
        and an @import after the app's CSS loads late and in a second round trip. *@
     <link rel="stylesheet" href="PoRedoMedia.Client.bundle.scp.css" />
+    @* po-motion.css opts into cross-document view transitions. A forced reload (sign out, sign in) can abort one, and
+       the browser then rejects the transition's promises; nothing awaits them, so they surfaced as page errors. *@
+    <script>
+        (function () {
+            var quiet = function (e) {
+                var t = e.viewTransition;
+                if (!t) return;
+                [t.ready, t.finished, t.updateCallbackDone].forEach(function (p) { if (p) p.catch(function () { }); });
+            };
+            addEventListener('pageswap', quiet);
+            addEventListener('pagereveal', quiet);
+        })();
+    </script>
     <HeadOutlet @rendermode="NoPrerender" />
 </head>
 <body>

@@ -28,75 +28,85 @@ public sealed class FunctionPickerTests
             t => t.QuerySelector("[role=checkbox]")!.GetAttribute("aria-disabled") == "true");
 
     [Fact]
-    public void Only_the_functions_for_the_media_kind_are_offered()
+    public void Tiles_offer_the_kind_s_functions_and_disable_conflicts_and_unavailable_ones()
     {
-        using var ctx = new BunitContext();
+        // Only the functions for the media kind are offered.
+        {
+            using var ctx = new BunitContext();
 
-        Assert.Equal(["Memeify", "VideoRoast"], Disabled(Render(ctx, MediaKind.Video, [])).Keys);
+            Assert.Equal(["Memeify", "VideoRoast"], Disabled(Render(ctx, MediaKind.Video, [])).Keys);
+        }
+
+        // Ticking bulk disables the rest and ticking anything else disables bulk.
+        {
+            using var first = new BunitContext();
+            using var second = new BunitContext();
+
+            var withBulk = Disabled(Render(first, MediaKind.Image, [BulkStyles]));
+            var withMeme = Disabled(Render(second, MediaKind.Image, [MemeCaption]));
+
+            Assert.Equal(["Restyle", "MemeCaption", "RapRoast", "PhotoToVideo"], withBulk.Where(d => d.Value).Select(d => d.Key));
+            Assert.Equal(["BulkStyles"], withMeme.Where(d => d.Value).Select(d => d.Key));
+        }
+
+        // A function the server cannot run is disabled and says so.
+        {
+            using var ctx = new BunitContext();
+
+            var cut = Render(ctx, MediaKind.Image, [], available: [MemeCaption]);
+
+            Assert.Equal(["MemeCaption"], Disabled(cut).Where(d => !d.Value).Select(d => d.Key));
+            Assert.Contains("Not available on this server.", cut.Find("[data-fn=Restyle]").TextContent);
+        }
     }
 
     [Fact]
-    public void Ticking_bulk_disables_the_rest_and_ticking_anything_else_disables_bulk()
+    public async Task Ticking_the_tile_or_its_checkbox_reports_the_selection_once_in_run_order()
     {
-        using var first = new BunitContext();
-        using var second = new BunitContext();
+        // A tap anywhere on the tile ticks it and reports the selection in run order.
+        {
+            using var ctx = new BunitContext();
+            IReadOnlyList<MediaFunction>? reported = null;
+            var cut = Render(ctx, MediaKind.Image, [RapRoast], changed: v => reported = v);
 
-        var withBulk = Disabled(Render(first, MediaKind.Image, [BulkStyles]));
-        var withMeme = Disabled(Render(second, MediaKind.Image, [MemeCaption]));
+            await cut.Find("[data-fn=Restyle]").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
 
-        Assert.Equal(["Restyle", "MemeCaption", "RapRoast", "PhotoToVideo"], withBulk.Where(d => d.Value).Select(d => d.Key));
-        Assert.Equal(["BulkStyles"], withMeme.Where(d => d.Value).Select(d => d.Key));
+            Assert.Equal([Restyle, RapRoast], reported);
+        }
+
+        // The checkbox itself ticks once and is named after its function.
+        {
+            using var ctx = new BunitContext();
+            var reports = new List<IReadOnlyList<MediaFunction>>();
+            var cut = Render(ctx, MediaKind.Image, [RapRoast], changed: reports.Add);
+
+            var box = cut.Find("[data-fn=Restyle] [role=checkbox]");
+            Assert.Equal("Restyle", box.GetAttribute("aria-label"));
+            await box.ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+            Assert.Equal([[Restyle, RapRoast]], reports);
+        }
     }
 
     [Fact]
-    public void A_function_the_server_cannot_run_is_disabled_and_says_so()
+    public void Options_that_cannot_run_are_caught_before_a_credit_is_spent()
     {
-        using var ctx = new BunitContext();
+        (string Mode, string Key, string Value, string? Expected)[] cases =
+        [
+            ("ai", "", "", null),
+            ("text", "", "", "Type the top or the bottom text for the meme."),
+            ("text", "MemeCaption.bottom", "hi", null),
+            ("template", "", "", "Pick a meme template."),
+        ];
 
-        var cut = Render(ctx, MediaKind.Image, [], available: [MemeCaption]);
+        foreach (var (mode, key, value, expected) in cases)
+        {
+            var options = new Dictionary<string, string> { [RunOptions.MemeMode] = mode };
+            if (key.Length > 0)
+                options[key] = value;
 
-        Assert.Equal(["MemeCaption"], Disabled(cut).Where(d => !d.Value).Select(d => d.Key));
-        Assert.Contains("Not available on this server.", cut.Find("[data-fn=Restyle]").TextContent);
-    }
-
-    [Fact]
-    public async Task Ticking_reports_the_selection_in_run_order()
-    {
-        using var ctx = new BunitContext();
-        IReadOnlyList<MediaFunction>? reported = null;
-        var cut = Render(ctx, MediaKind.Image, [RapRoast], changed: v => reported = v);
-
-        // A tap anywhere on the tile ticks it.
-        await cut.Find("[data-fn=Restyle]").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
-
-        Assert.Equal([Restyle, RapRoast], reported);
-    }
-
-    [Fact]
-    public async Task The_checkbox_itself_ticks_once_and_is_named_after_its_function()
-    {
-        using var ctx = new BunitContext();
-        var reports = new List<IReadOnlyList<MediaFunction>>();
-        var cut = Render(ctx, MediaKind.Image, [RapRoast], changed: reports.Add);
-
-        var box = cut.Find("[data-fn=Restyle] [role=checkbox]");
-        Assert.Equal("Restyle", box.GetAttribute("aria-label"));
-        await box.ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
-
-        Assert.Equal([[Restyle, RapRoast]], reports);
-    }
-
-    [Theory]
-    [InlineData("ai", "", "", null)]
-    [InlineData("text", "", "", "Type the top or the bottom text for the meme.")]
-    [InlineData("text", "MemeCaption.bottom", "hi", null)]
-    [InlineData("template", "", "", "Pick a meme template.")]
-    public void Options_that_cannot_run_are_caught_before_a_credit_is_spent(string mode, string key, string value, string? expected)
-    {
-        var options = new Dictionary<string, string> { [RunOptions.MemeMode] = mode };
-        if (key.Length > 0)
-            options[key] = value;
-
-        Assert.Equal(expected, FunctionOptions.Missing([MemeCaption], options));
+            var actual = FunctionOptions.Missing([MemeCaption], options);
+            Assert.True(expected == actual, $"mode={mode} {key}={value}: expected \"{expected}\", got \"{actual}\"");
+        }
     }
 }

@@ -34,9 +34,6 @@ Write-Host "Device: $(($devices | Select-Object -First 1) -replace '\t.*')"
 
 & $adb reverse tcp:5000 "tcp:$ApiPort" | Out-Null
 Write-Host "adb reverse: device localhost:5000 -> PC localhost:$ApiPort"
-# The API hands out upload/download links on Azurite (127.0.0.1:10000); map it so the phone reaches them too.
-& $adb reverse tcp:10000 tcp:10000 | Out-Null
-Write-Host "adb reverse: device localhost:10000 -> PC Azurite blob"
 
 try { $null = Invoke-WebRequest "http://localhost:$ApiPort/health/live" -TimeoutSec 3 }
 catch { Write-Warning "Nothing answered on http://localhost:$ApiPort/health/live — start the API first." }

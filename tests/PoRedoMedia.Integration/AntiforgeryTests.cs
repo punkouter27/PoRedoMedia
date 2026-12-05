@@ -27,31 +27,32 @@ public sealed class AntiforgeryTests : IAsyncLifetime
     public async Task DisposeAsync() => await _app.DisposeAsync();
 
     [Fact]
-    public async Task A_write_without_a_token_is_rejected_with_400()
+    public async Task Reads_need_no_token_and_writes_need_the_cookie_and_header_pair()
     {
-        var response = await _client.PostAsync("/things/", content: null);
+        // A write without a token is rejected with 400.
+        {
+            var response = await _client.PostAsync("/things/", content: null);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
 
-    [Fact]
-    public async Task A_read_needs_no_token()
-    {
-        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/things/")).StatusCode);
-    }
+        // A read needs no token.
+        {
+            Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/things/")).StatusCode);
+        }
 
-    [Fact]
-    public async Task A_write_with_the_cookie_and_header_pair_is_accepted()
-    {
-        var tokenResponse = await _client.GetAsync("/api/antiforgery/token");
-        var token = (await tokenResponse.Content.ReadFromJsonAsync<AntiforgeryTokenDto>())!.Token;
-        var cookie = tokenResponse.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        // A write with the cookie and header pair is accepted.
+        {
+            var tokenResponse = await _client.GetAsync("/api/antiforgery/token");
+            var token = (await tokenResponse.Content.ReadFromJsonAsync<AntiforgeryTokenDto>())!.Token;
+            var cookie = tokenResponse.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
 
-        var request = new HttpRequestMessage(HttpMethod.Post, "/things/");
-        request.Headers.Add("Cookie", cookie);
-        request.Headers.Add(AntiforgeryExtensions.TokenHeaderName, token);
-        var response = await _client.SendAsync(request);
+            var request = new HttpRequestMessage(HttpMethod.Post, "/things/");
+            request.Headers.Add("Cookie", cookie);
+            request.Headers.Add(AntiforgeryExtensions.TokenHeaderName, token);
+            var response = await _client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
     }
 }
