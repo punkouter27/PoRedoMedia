@@ -62,6 +62,13 @@ public sealed class HousekeepingTests(TestStorageFixture testStorage)
 
         // A run left "Running" by a process that no longer exists, which had cost a credit.
         await quota.TryConsumeAsync(owner);
+        var now = DateTimeOffset.UtcNow;
+        var fiveMinAgo = now.AddMinutes(-5);
+        var createdAt = fiveMinAgo.UtcDateTime.Date == now.UtcDateTime.Date
+            ? fiveMinAgo
+            : new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+        if (createdAt >= now)
+            await Task.Delay(5);
         var lost = new Run
         {
             Owner = owner,
@@ -69,7 +76,7 @@ public sealed class HousekeepingTests(TestStorageFixture testStorage)
             SourceId = recent.Id,
             Functions = [MediaFunction.MemeCaption],
             Status = RunStatus.Running,
-            CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-5),
+            CreatedAt = createdAt,
         };
         await runs.SaveAsync(lost);
 
