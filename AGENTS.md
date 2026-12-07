@@ -16,7 +16,7 @@ Core API, FFmpeg and several AI providers. Running, deploying and layout: [READM
 - `/diag` probes every service the app calls, live.
 - Storage is the real Azure account everywhere, locally too (connection string from Key Vault via `az login`),
   never Azurite. Local runs neither resume runs nor sweep. Tests use the account `stporedomediatest`.
-- Test caps: Unit 100, Integration 50, E2E API 25, E2E UI 25 (today 86, 46, 13, 19).
+- Test caps: Unit 100, Integration 50, E2E API 25, E2E UI 25 (today 87, 46, 13, 19).
 - Keep this file under 300 words; no CLAUDE.md.
 
 ## Verify

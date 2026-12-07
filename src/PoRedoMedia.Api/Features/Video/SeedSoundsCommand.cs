@@ -62,9 +62,7 @@ public static class SeedSoundsCommand
         }
 
         // ── Connect to storage ───────────────────────────────────────────────
-        // Through the app's own factories, so the seeder writes where the app reads. It used to
-        // read ConnectionStrings:AzureStorage, a key nothing sets, and so always fell back to
-        // Azurite whatever the configuration said. Both factories create what is missing.
+        // Through the app's own factories, so the seeder writes where the app reads. Both factories create what is missing.
         var containerClient = new StorageClients(config)
             .Container(ContainerName);
         if (verbose) Console.WriteLine($"  ✓ Blob container '{ContainerName}' ready.");

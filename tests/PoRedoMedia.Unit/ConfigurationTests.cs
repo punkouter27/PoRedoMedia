@@ -40,6 +40,37 @@ public sealed class ConfigurationTests
     }
 
     [Fact]
+    public void Storage_refuses_azurite_and_emulator_connection_strings()
+    {
+        foreach (var bad in new[]
+        {
+            "UseDevelopmentStorage=true",
+            "UseDevelopmentStorage = true",
+            "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;TableEndpoint=http://127.0.0.1:10002/devstoreaccount1;",
+            "TableEndpoint=http://127.0.0.1:10002/account",
+            "TableEndpoint=http://localhost:10002/account",
+            "BlobEndpoint=http://127.0.0.1:10000/account",
+            "BlobEndpoint=http://azurite:10000/account",
+        })
+        {
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Storage:ConnectionString"] = bad })
+                .Build();
+
+            var ex = Assert.Throws<InvalidOperationException>(() => new StorageClients(config));
+            Assert.Contains("Azurite", ex.Message, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var validConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Storage:ConnectionString"] = "DefaultEndpointsProtocol=https;AccountName=stporedomedia2;AccountKey=test;EndpointSuffix=core.windows.net",
+            })
+            .Build();
+        Assert.True(new StorageClients(validConfig).IsConfigured);
+    }
+
+    [Fact]
     public void The_sweep_removes_stale_uploads_and_expired_items_but_never_a_pinned_one()
     {
         var now = new DateTimeOffset(2026, 10, 5, 12, 0, 0, TimeSpan.Zero);

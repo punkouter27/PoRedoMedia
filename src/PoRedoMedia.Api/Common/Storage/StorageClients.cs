@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 using Azure.Data.Tables;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
@@ -10,9 +11,27 @@ namespace PoRedoMedia.Api.Common;
 /// Table and blob clients for the app's one storage account. Blob paths throughout the app are
 /// written <c>container/name</c>.
 /// </summary>
-public sealed class StorageClients(IConfiguration configuration)
+public sealed partial class StorageClients(IConfiguration configuration)
 {
-    private readonly string? _connectionString = configuration[ConfigKeys.StorageConnectionString];
+    private readonly string? _connectionString = Validate(configuration[ConfigKeys.StorageConnectionString]);
+
+    [GeneratedRegex(@"UseDevelopmentStorage\s*=\s*true|devstoreaccount1|(?:127\.0\.0\.1|localhost):1000[012]|azurite", RegexOptions.IgnoreCase)]
+    private static partial Regex EmulatorConnectionPattern();
+
+    /// <summary>True when a storage connection string targets Azurite or the local storage emulator.</summary>
+    public static bool IsEmulatorConnectionString(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && EmulatorConnectionPattern().IsMatch(value);
+
+    private static string? Validate(string? value)
+    {
+        if (IsEmulatorConnectionString(value))
+        {
+            throw new InvalidOperationException(
+                $"{ConfigKeys.StorageConnectionString} must point to real Azure Storage; Azurite/emulator connection strings are refused.");
+        }
+
+        return value;
+    }
 
     // Unconfigured storage throws on first use. It must never look like a successful save.
     private string ConnectionString => !string.IsNullOrWhiteSpace(_connectionString)
@@ -83,8 +102,10 @@ public sealed class StorageClients(IConfiguration configuration)
         }
     }
 
-    /// <summary>One cheap round trip to the account, for the readiness probe.</summary>
-    public Task PingAsync(CancellationToken ct) => new BlobServiceClient(ConnectionString).GetPropertiesAsync(ct);
+    /// <summary>One cheap round trip to the account (Blob and Table services), for the readiness probe.</summary>
+    public Task PingAsync(CancellationToken ct) => Task.WhenAll(
+        new BlobServiceClient(ConnectionString).GetPropertiesAsync(ct),
+        new TableServiceClient(ConnectionString).GetPropertiesAsync(ct));
 
     /// <summary>
     /// Adds one origin to the account's blob CORS rules, keeping every rule already there (the deployed app's own). Does

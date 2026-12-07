@@ -13,8 +13,9 @@ namespace PoRedoMedia.IntegrationTests;
 /// </summary>
 public sealed class TestStorageFixture : IAsyncLifetime
 {
-    /// <summary>The connection string, or a placeholder no test reaches when the account is not reachable.</summary>
-    public string ConnectionString => TestStorage.ConnectionString ?? "UseDevelopmentStorage=true";
+    /// <summary>The connection string for the Azure test storage account.</summary>
+    public string ConnectionString => TestStorage.ConnectionString
+        ?? throw new InvalidOperationException(TestStorage.NotAvailable);
 
     public async Task InitializeAsync()
     {
@@ -71,7 +72,15 @@ public static class TestStorage
     private static string? Find()
     {
         if (Environment.GetEnvironmentVariable("TEST_STORAGE_CONNECTION_STRING") is { Length: > 0 } fromEnv)
+        {
+            if (PoRedoMedia.Api.Common.StorageClients.IsEmulatorConnectionString(fromEnv))
+            {
+                throw new InvalidOperationException(
+                    "TEST_STORAGE_CONNECTION_STRING must point to real Azure Storage; Azurite/emulator strings are refused.");
+            }
+
             return fromEnv;
+        }
 
         try
         {

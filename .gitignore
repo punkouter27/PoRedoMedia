@@ -19,7 +19,6 @@ appsettings.Local.json
 secrets.json
 *.pfx
 *.p12
-.azurite-data/
 
 # Media and test artefacts
 *.mp4
