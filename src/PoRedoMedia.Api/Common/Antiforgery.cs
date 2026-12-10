@@ -1,6 +1,4 @@
 using Microsoft.AspNetCore.Antiforgery;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace PoRedoMedia.Api.Common;
 
@@ -71,16 +69,6 @@ internal sealed class AntiforgeryValidationFilter : IEndpointFilter
             || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method);
         if (!isWrite)
             return await next(context);
-
-        // Bearer-authenticated mobile clients are immune to browser CSRF and carry no antiforgery cookie.
-        // Verify the request was actually authenticated by JwtBearer (never trust a raw Authorization header alone).
-        if (string.Equals(
-            http.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Ticket?.AuthenticationScheme,
-            JwtBearerDefaults.AuthenticationScheme,
-            StringComparison.Ordinal))
-        {
-            return await next(context);
-        }
 
         try
         {

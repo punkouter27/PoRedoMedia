@@ -2,7 +2,6 @@ using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 
@@ -48,22 +47,7 @@ public static partial class AuthServiceExtensions
 
         // The cookie is the default challenge too, so a signed-out page hit lands on /login rather
         // than jumping straight to Microsoft. /challenge-microsoft invokes OIDC explicitly.
-        const string selectorScheme = "PoRedoMedia.Auth";
-        var auth = services.AddAuthentication(options =>
-            {
-                options.DefaultScheme = selectorScheme;
-                options.DefaultChallengeScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-            })
-            .AddPolicyScheme(selectorScheme, "Cookie or Bearer", options =>
-            {
-                options.ForwardDefaultSelector = ctx =>
-                    hasOidc
-                    && (ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-                        || (ctx.Request.Path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase)
-                            && !string.IsNullOrEmpty(ctx.Request.Query["access_token"])))
-                        ? JwtBearerDefaults.AuthenticationScheme
-                        : CookieAuthenticationDefaults.AuthenticationScheme;
-            })
+        var auth = services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(options =>
             {
                 options.LoginPath = "/login";
@@ -141,35 +125,6 @@ public static partial class AuthServiceExtensions
             ConfigureEntraIssuerValidation(options.TokenValidationParameters, allowedTenants);
         });
 
-        auth.AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, options =>
-        {
-            options.Authority = $"https://login.microsoftonline.com/{tenantId}/v2.0";
-            options.TokenValidationParameters = new TokenValidationParameters
-            {
-                NameClaimType = "name",
-                ValidateAudience = true,
-                ValidAudiences = [clientId!, $"api://{clientId}"],
-                ValidateIssuer = true,
-            };
-            ConfigureEntraIssuerValidation(options.TokenValidationParameters, allowedTenants);
-            options.Events = new JwtBearerEvents
-            {
-                OnMessageReceived = ctx =>
-                {
-                    var token = ctx.Request.Query["access_token"];
-                    if (!string.IsNullOrEmpty(token) && ctx.HttpContext.Request.Path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase))
-                        ctx.Token = token;
-                    return Task.CompletedTask;
-                },
-                OnTokenValidated = ctx =>
-                {
-                    if (!IsAllowed(allowedEmails, ctx.Principal))
-                        ctx.Fail("This account is not on the allowed list.");
-                    return Task.CompletedTask;
-                }
-            };
-        });
-
         return services;
     }
 
@@ -185,7 +140,7 @@ public static partial class AuthServiceExtensions
 
     /// <summary>
     /// Restricts to listed tenants when configured; otherwise accepts only well-formed Entra v2
-    /// issuers carrying a GUID tenant segment. Shared by both OIDC and JWT Bearer validation.
+    /// issuers carrying a GUID tenant segment. Used by OIDC validation.
     /// </summary>
     internal static void ConfigureEntraIssuerValidation(TokenValidationParameters parameters, string[]? allowedTenants)
     {
