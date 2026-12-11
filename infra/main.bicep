@@ -59,6 +59,12 @@ resource app 'Microsoft.Web/sites@2024-04-01' = {
           name: 'KeyVault__Uri'
           value: keyVaultUri
         }
+        {
+          // Owner decision 2026-12-11: any Microsoft account may sign in (no allow-list). Without this or
+          // Auth__AllowedEmails the API refuses to start in Production.
+          name: 'Auth__AllowAnyMicrosoftAccount'
+          value: 'true'
+        }
       ]
     }
   }
