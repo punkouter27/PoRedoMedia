@@ -1,0 +1,52 @@
+@using Radzen
+@using Radzen.Blazor
+@inject AppSettings Settings
+@inject IJSRuntime JS
+
+<RadzenStack Gap="1rem">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;">
+        <div>
+            <div style="font-weight:600;">Cost estimates</div>
+            <div style="font-size:0.82rem;opacity:0.75;">Show estimated API spend on runs</div>
+        </div>
+        <RadzenSwitch Value="@_costs" Change="@(v => ToggleAsync(AppSettings.CostEstimates.Key, v, x => _costs = x))"
+                      InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "Cost estimates" })" />
+    </div>
+
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;">
+        <div>
+            <div style="font-weight:600;">Visual effects</div>
+            <div style="font-size:0.82rem;opacity:0.75;">Enable transitions and subtle motion</div>
+        </div>
+        <RadzenSwitch Value="@_fx" Change="@(v => ToggleAsync(AppSettings.VisualEffects.Key, v, x => _fx = x))"
+                      InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "Visual effects" })" />
+    </div>
+
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;">
+        <div>
+            <div style="font-weight:600;">Advanced movie controls</div>
+            <div style="font-size:0.82rem;opacity:0.75;">Show extra video export options</div>
+        </div>
+        <RadzenSwitch Value="@_movieAdv" Change="@(v => ToggleAsync(AppSettings.MovieAdvanced.Key, v, x => _movieAdv = x))"
+                      InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "Advanced movie controls" })" />
+    </div>
+</RadzenStack>
+
+@code {
+    private bool _costs;
+    private bool _fx;
+    private bool _movieAdv;
+
+    protected override void OnInitialized()
+    {
+        _costs = Settings[AppSettings.CostEstimates];
+        _fx = Settings[AppSettings.VisualEffects];
+        _movieAdv = Settings[AppSettings.MovieAdvanced];
+    }
+
+    private async Task ToggleAsync(string key, bool on, Action<bool> set)
+    {
+        set(on);
+        try { await JS.InvokeVoidAsync("localStorage.setItem", key, on ? "on" : "off"); } catch { }
+    }
+}

@@ -16,6 +16,7 @@ Core API, FFmpeg and several AI providers. Running, deploying and layout: [READM
 
 ## Verify
 ```
+dotnet run --project src/PoRedoMedia.Api # restart after changes
 dotnet format PoRedoMedia.slnx --verify-no-changes
 dotnet build PoRedoMedia.slnx -c Release
 dotnet test tests/PoRedoMedia.Unit --filter <changed> -c Release --no-build
@@ -23,7 +24,7 @@ pwsh scripts/run-e2e.ps1 -FetchFFmpeg
 ```
 
 ## Deliberate deviations
-- No Settings page or gear (owner, 2026-11-20).
+- Settings gear opens 3-option dialog (Cost estimates, Visual effects, Advanced movie controls).
 - Hidden `InputFile`, `<details>` and native `<audio>`/`<video>` are not Radzen.
 - Azure names keep the `2` suffix (`app-poredomedia2`, `stporedomedia2`).
 - F1 plan: never run test suites against the live site.

@@ -4,6 +4,7 @@
    Services/AppSettings); Sign out is in a small menu under the email. *@
 @implements IDisposable
 @inject NavigationManager Navigation
+@inject DialogService Dialogs
 @inject MediaApi Media
 
 <header class="po-header">
@@ -19,6 +20,12 @@
                         <RadzenButton Text="@(_leaving ? "Signing out…" : "Sign out")" Variant="Variant.Outlined" Size="ButtonSize.Small" Disabled="@_leaving" Click="SignOutAsync" />
                     </div>
                 </details>
+                <RadzenButton class="po-header__settings"
+                              Icon="settings"
+                              Variant="Variant.Text"
+                              AriaLabel="Settings"
+                              title="Settings"
+                              Click="OpenSettingsAsync" />
             </div>
             <RunNotifier />
         </Authorized>
@@ -46,6 +53,14 @@
     public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
 
     private bool OnSignInPage => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Equals("login", StringComparison.OrdinalIgnoreCase);
+
+    private Task OpenSettingsAsync() => Dialogs.OpenAsync<AppSettingsDialog>("Settings", options: new DialogOptions
+    {
+        Width = "min(360px, 92vw)",
+        CloseDialogOnOverlayClick = true,
+        CloseDialogOnEsc = true,
+        ShowClose = true
+    });
 
     private async Task SignOutAsync()
     {
