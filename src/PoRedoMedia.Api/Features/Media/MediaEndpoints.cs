@@ -105,7 +105,7 @@ public static class MediaEndpoints
             if (duration <= 0)
                 problem = "That file is not a readable video.";
             else if (duration > UploadValidation.MaxVideoSeconds + UploadValidation.VideoSecondsSlack)
-                problem = "Videos can be up to 1 minute long.";
+                problem = "Videos can be up to 2 minutes long.";
         }
 
         if (problem is not null)

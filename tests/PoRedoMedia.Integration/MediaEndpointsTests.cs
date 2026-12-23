@@ -148,14 +148,26 @@ public sealed class MediaEndpointsTests(TestStorageFixture testStorage) : IDispo
     }
 
     [StorageFFmpegFact]
-    public async Task A_video_longer_than_a_minute_is_refused()
+    public async Task A_video_between_one_and_two_minutes_is_taken()
     {
         var client = await _factory.Value.SignedInAsync($"dev|{Guid.NewGuid()}");
 
-        var confirmed = await UploadAndConfirmAsync(client, "long.mp4", await ClipAsync(65));
+        var confirmed = await UploadAndConfirmAsync(client, "clip.mp4", await ClipAsync(90));
+        var media = (await confirmed.Content.ReadFromJsonAsync(WireJson.Default.MediaDto))!;
+
+        Assert.Equal(MediaKind.Video, media.Kind);
+        Assert.InRange(media.DurationSeconds!.Value, 85, 95);
+    }
+
+    [StorageFFmpegFact]
+    public async Task A_video_longer_than_two_minutes_is_refused()
+    {
+        var client = await _factory.Value.SignedInAsync($"dev|{Guid.NewGuid()}");
+
+        var confirmed = await UploadAndConfirmAsync(client, "long.mp4", await ClipAsync(125));
 
         Assert.Equal(HttpStatusCode.BadRequest, confirmed.StatusCode);
-        Assert.Contains("1 minute", await confirmed.Content.ReadAsStringAsync());
+        Assert.Contains("2 minutes", await confirmed.Content.ReadAsStringAsync());
     }
 
     [StorageFact]

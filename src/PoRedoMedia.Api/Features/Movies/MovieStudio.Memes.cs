@@ -211,7 +211,7 @@ public sealed partial class MovieStudio
                 // Snapped to loud hits alone, as before.
             }
         // "Make room": a narrated clip with a spoken roast holds its last frame a little, so the roast gets its turn
-        // after the narrator, within the one-minute clip limit.
+        // after the narrator, within the two-minute clip limit.
         var hold = narrated && mix.Turns == "room" && functions.Contains(MediaFunction.VideoRoast)
             ? Math.Clamp(Durations.MaxClip.TotalSeconds - 0.5 - narration.Duration.TotalSeconds, 0, MemeMix.RoomSeconds)
             : 0;

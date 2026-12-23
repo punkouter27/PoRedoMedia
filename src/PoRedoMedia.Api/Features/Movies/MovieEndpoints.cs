@@ -377,6 +377,6 @@ public static class MovieEndpoints
             [new("Hd30", "1080p, 30 fps"), new("Hd60", "1080p, 60 fps"), new("Uhd30", "4K, 30 fps"), new("Uhd60", "4K, 60 fps")],
             [new("Workshop", "#22CC88", "Side"), new("Blueprint", "#2F80ED", "Centre"), new("Safety amber", "#FFB020", "Lower"), new("Night shift", "#8B5CF6", "Centre")],
             engine.Notice, MovieStudio.MostFilms, IScriptWriter.MaxTopicLength,
-            memes, engine.MemePrice, 60, (int)Durations.MaxMovie.TotalSeconds, serverSpeech, roastVoices);
+            memes, engine.MemePrice, 120, (int)Durations.MaxMovie.TotalSeconds, serverSpeech, roastVoices);
     }
 }

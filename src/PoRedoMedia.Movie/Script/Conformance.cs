@@ -13,16 +13,16 @@ public static class Conformance
     public static readonly TimeSpan Tolerance = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan MinFootage = TimeSpan.FromSeconds(5);
     /// <summary>
-    /// The longest film a clip takes: a minute, as long as any clip may run, with the two seconds' slack the Library
-    /// allows a film recorded to "one minute".
+    /// The longest film a clip takes: two minutes, as long as any clip may run, with the two seconds' slack the Library
+    /// allows a film recorded to "two minutes".
     /// </summary>
-    public static readonly TimeSpan MaxFootage = TimeSpan.FromSeconds(62);
+    public static readonly TimeSpan MaxFootage = TimeSpan.FromSeconds(122);
     public const int MaxRewrites = 3;
 
     public static async Task<FitResult> FitAsync(string dialogue, TimeSpan footage, IScriptWriter writer, Speak speak, CancellationToken ct)
     {
         if (footage < MinFootage || footage > MaxFootage)
-            throw new ArgumentOutOfRangeException(nameof(footage), "Footage must be between 5 seconds and 1 minute long.");
+            throw new ArgumentOutOfRangeException(nameof(footage), "Footage must be between 5 seconds and 2 minutes long.");
 
         var best = (Text: dialogue, Duration: await speak(dialogue, 1.0, ct));
         var attempt = best;

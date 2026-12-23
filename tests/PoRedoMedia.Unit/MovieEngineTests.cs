@@ -174,8 +174,8 @@ public sealed class MovieEngineTests
             // A film that keeps its own sound and was never listened to has only guessed times: those are not handed over.
             Assert.Null(MovieStudio.Known(narrated with { OwnSound = true }, Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.mp4"), narration with { Words = words }));
 
-            // Each clip under a minute, the whole movie up to ten, films a minute with the Library's slack.
-            Assert.Equal((62, 600, 62), ((int)Durations.MaxClip.TotalSeconds, (int)Durations.MaxMovie.TotalSeconds, (int)Conformance.MaxFootage.TotalSeconds));
+            // Each clip under two minutes, the whole movie up to ten, films two minutes with the Library's slack.
+            Assert.Equal((122, 600, 122), ((int)Durations.MaxClip.TotalSeconds, (int)Durations.MaxMovie.TotalSeconds, (int)Conformance.MaxFootage.TotalSeconds));
         }
 
         // Over a narrator the roast heckles in the pauses and never cuts into a line.

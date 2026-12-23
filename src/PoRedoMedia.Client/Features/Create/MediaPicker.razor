@@ -15,7 +15,7 @@
         {
             <RadzenText TextStyle="TextStyle.H6" TagName="TagName.H2" class="rz-m-0">Choose your videos</RadzenText>
             <RadzenText class="rz-m-0">Drop them here, or pick several files at once. Each one goes in your Library and in the list.</RadzenText>
-            <RadzenText class="rz-m-0">MP4, MOV or WEBM, up to 200 MB and 1 minute each.</RadzenText>
+            <RadzenText class="rz-m-0">MP4, MOV or WEBM, up to 200 MB and 2 minutes each.</RadzenText>
             <FilePick @ref="_file" Text="Choose files" Disabled="Busy" Accept="@Accept" Multiple="true" OnChange="UploadAsync" />
         }
         else
@@ -148,9 +148,9 @@
             var which = files.Count > 1 ? $"{i + 1} of {files.Count} · {file.Name}: " : "";
             // Read from the file's own header, so a clip that is too long is refused before it is sent.
             // The server measures again after the upload; the slack is the one it allows.
-            if (await JS.InvokeAsync<double>("poMedia.videoSeconds", input, i) > 62)
+            if (await JS.InvokeAsync<double>("poMedia.videoSeconds", input, i) > 122)
             {
-                refused.Add(files.Count > 1 ? $"{file.Name} is longer than a minute." : "Videos can be up to 1 minute long. Shorten it, then choose it again.");
+                refused.Add(files.Count > 1 ? $"{file.Name} is longer than two minutes." : "Videos can be up to 2 minutes long. Shorten it, then choose it again.");
                 continue;
             }
 

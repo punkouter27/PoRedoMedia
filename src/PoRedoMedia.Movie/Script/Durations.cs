@@ -27,10 +27,10 @@ public static class Durations
         return Math.Clamp(0.8 * pace + 0.2 * (words / spoken.TotalMinutes), 110, 220);
     }
     public static readonly TimeSpan Min = TimeSpan.FromSeconds(15);
-    public static readonly TimeSpan Max = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan Max = TimeSpan.FromSeconds(120);
 
-    /// <summary>The longest a clip may run once recorded, with the slack a film recorded to "one minute" needs. Past it, the movie is not rendered.</summary>
-    public static readonly TimeSpan MaxClip = TimeSpan.FromSeconds(62);
+    /// <summary>The longest a clip may run once recorded, with the slack a film recorded to "two minutes" needs. Past it, the movie is not rendered.</summary>
+    public static readonly TimeSpan MaxClip = TimeSpan.FromSeconds(122);
 
     /// <summary>The longest a whole movie may run, its clips end to end. Past it, the movie is not rendered.</summary>
     public static readonly TimeSpan MaxMovie = TimeSpan.FromMinutes(10);
@@ -66,12 +66,12 @@ public static class Durations
     public static TimeSpan Total(Episode episode, Func<Clip, TimeSpan?>? measured = null) =>
         TimeSpan.FromTicks(episode.Clips.Sum(c => (measured?.Invoke(c) ?? Estimate(c.Active.Dialogue)).Ticks));
 
-    /// <summary>Plain-words warning when a clip's active dialogue runs outside 15 to 60 seconds; null when it is fine.</summary>
+    /// <summary>Plain-words warning when a clip's active dialogue runs outside 15 to 120 seconds; null when it is fine.</summary>
     public static string? Warning(Clip clip) => Warning(clip.Active.Dialogue);
 
     public static string? Warning(string dialogue)
     {
         var duration = Estimate(dialogue);
-        return duration < Min ? "Shorter than 15 seconds" : duration > Max ? "Longer than 60 seconds" : null;
+        return duration < Min ? "Shorter than 15 seconds" : duration > Max ? "Longer than 120 seconds" : null;
     }
 }

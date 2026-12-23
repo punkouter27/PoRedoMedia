@@ -27,7 +27,7 @@ public sealed record MovieConfigDto(
     bool Ffmpeg, bool Script, bool Voice, bool Pictures, bool DraftPictures, bool YouTube,
     MovieShowDto[] Shows, MovieOption[] Looks, MovieOption[] Kinds, MovieOption[] Layouts,
     MovieOption[] ExportPresets, MovieIntroStart[] IntroStarts, string? Notice, int MaxFilms, int MaxTopicLength,
-    bool Memes = false, decimal MemePrice = 0, int MaxClipSeconds = 60, int MaxMovieSeconds = 600, bool ServerSpeech = true,
+    bool Memes = false, decimal MemePrice = 0, int MaxClipSeconds = 120, int MaxMovieSeconds = 600, bool ServerSpeech = true,
     string[]? RoastVoices = null);
 
 /// <summary>A ready-made colour and layout for the intro.</summary>

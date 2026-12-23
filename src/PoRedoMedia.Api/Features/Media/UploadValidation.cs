@@ -7,11 +7,11 @@ public static class UploadValidation
 {
     public const long MaxImageBytes = 10L * 1024 * 1024;
     public const long MaxVideoBytes = 200L * 1024 * 1024;
-    public const double MaxVideoSeconds = 60;
+    public const double MaxVideoSeconds = 120;
 
     /// <summary>
-    /// How far past the limit a video may measure and still be taken. A clip recorded to "one
-    /// minute" rarely measures exactly 60 seconds: recorders finish the frame they are on.
+    /// How far past the limit a video may measure and still be taken. A clip recorded to "two
+    /// minutes" rarely measures exactly 120 seconds: recorders finish the frame they are on.
     /// </summary>
     public const double VideoSecondsSlack = 2;
 

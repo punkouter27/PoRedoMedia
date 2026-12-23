@@ -69,7 +69,7 @@ public sealed partial class MovieStudio
             throw new InvalidOperationException($"{name} could not be read.");
         }
         if (length < MinFilm || length > Conformance.MaxFootage)
-            throw new InvalidOperationException($"{name} runs {length:m\\:ss}; films must be 2 seconds to 1 minute.");
+            throw new InvalidOperationException($"{name} runs {length:m\\:ss}; films must be 2 seconds to 2 minutes.");
         return new FootageNote(path, film.Note.Trim(), film.OwnSound || length < Conformance.MinFootage, length);
     }
 

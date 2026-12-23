@@ -239,7 +239,7 @@ public sealed partial class MovieStudio
     }
 
     /// <summary>
-    /// Holds a movie to its length before anything is paid for: every clip under a minute, and the whole movie up to ten.
+    /// Holds a movie to its length before anything is paid for: every clip under two minutes, and the whole movie up to ten.
     /// Measured from the recordings, which are made first.
     /// </summary>
     private void CheckLength(OpenMovie open)
@@ -252,7 +252,7 @@ public sealed partial class MovieStudio
         var lengths = clips.Select(c => engine.Builder.MeasuredDuration(c, open.Folder) ?? Durations.Estimate(c.Active.Dialogue)).ToList();
         for (var i = 0; i < clips.Count; i++)
             if (lengths[i] > Durations.MaxClip)
-                throw new InvalidOperationException($"Clip {i + 1}, “{clips[i].Title}”, runs {lengths[i]:m\\:ss}; each clip must be under a minute. Cut some of its words, or use a shorter film.");
+                throw new InvalidOperationException($"Clip {i + 1}, “{clips[i].Title}”, runs {lengths[i]:m\\:ss}; each clip must be under two minutes. Cut some of its words, or use a shorter film.");
         if (TimeSpan.FromTicks(lengths.Sum(l => l.Ticks)) is var total && total > Durations.MaxMovie)
             throw new InvalidOperationException($"The movie runs {total:m\\:ss}; a movie can be up to 10 minutes. Take out a clip or shorten some.");
     }
@@ -504,9 +504,9 @@ public sealed partial class MovieStudio
             var warnings = new List<string>();
             if (clip.Visual.Stale) warnings.Add("The picture is out of date: the words or what it shows have changed since it was drawn. Generate it again on the Picture tab.");
             if (measured is { } recorded && recorded > Durations.MaxClip)
-                warnings.Add($"Longer than a minute ({recorded:m\\:ss}). Each clip must be under a minute, or the movie is not rendered: cut some of its words.");
+                warnings.Add($"Longer than two minutes ({recorded:m\\:ss}). Each clip must be under two minutes, or the movie is not rendered: cut some of its words.");
             else if (!film && Durations.Warning(clip) is { } length) // a film's clip runs as long as the film
-                warnings.Add($"{length}. Add or cut words on the Words tab so the clip runs 15 to 60 seconds.");
+                warnings.Add($"{length}. Add or cut words on the Words tab so the clip runs 15 to 120 seconds.");
             if (review is not null) warnings.Add($"Editor: {review}");
             return new MovieClipDto(clip.Id, i + 1, clip.Title, clip.Beat, clip.ActiveTier.ToString(), [.. clip.Scripts.Keys.Order().Select(t => t.ToString())],
                 clip.Active.Dialogue, clip.Active.VisualPrompt, clip.Visual.Kind.ToString(), kind, clip.Visual.KindLocked && !film, clip.HostVisible, film, clip.OwnSound, clip.RobotView,

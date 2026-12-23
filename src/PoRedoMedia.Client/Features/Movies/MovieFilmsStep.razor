@@ -65,7 +65,7 @@
             @if (Store.FilmList.Count > 0)
             {
                 <RadzenButton Text="@(_adding ? "Done" : "Add more clips")" Icon="@(_adding ? "check" : "add")" Variant="Variant.Outlined" Size="ButtonSize.Small" Click="@(() => _adding = !_adding)"
-                              title="Upload more videos (2 seconds to 1 minute each)." />
+                              title="Upload more videos (2 seconds to 2 minutes each)." />
             }
             </span>
         </div>
@@ -74,7 +74,7 @@
             <div class="mv-add-films @(Store.FilmList.Count == 0 ? "mv-needed" : null)">
                 @if (Store.FilmList.Count == 0)
                 {
-                    <p class="mv-add-lead">A movie is made from your own videos. Upload at least one clip (up to a minute each) to continue.</p>
+                    <p class="mv-add-lead">A movie is made from your own videos. Upload at least one clip (up to 2 minutes each) to continue.</p>
                 }
                 @* While a choice of several files uploads, the zone stays (it would close at the first clip and take the rest
                    of the files with it); it closes once they are all in. *@
@@ -85,7 +85,7 @@
         @if (Store.FilmList.Count > 0)
         {
             var total = TimeSpan.FromTicks(Store.FilmList.Sum(f => f.Length.Ticks));
-            <span class="@(total > MaxMovie ? "mv-caution" : "mv-quiet")" title="Your films end to end. A movie can be up to 10 minutes, and each film up to a minute.">
+            <span class="@(total > MaxMovie ? "mv-caution" : "mv-quiet")" title="Your films end to end. A movie can be up to 10 minutes, and each film up to 2 minutes.">
                 @($"{(Store.FilmList.Count == 1 ? "1 film" : $"{Store.FilmList.Count} films")} · {total:m\\:ss} of 10:00")@(total > MaxMovie ? ": too long for one movie. Leave some out." : "")
             </span>
         }
@@ -285,9 +285,9 @@
             Store.Say(null, $"A movie can be made from up to {Store.Config?.MaxFilms ?? 20} films.");
             return;
         }
-        if (media.DurationSeconds > 62)
+        if (media.DurationSeconds > 122)
         {
-            Store.Say(null, "Each film can be up to a minute long. Trim it, then add it again.");
+            Store.Say(null, "Each film can be up to 2 minutes long. Trim it, then add it again.");
             return;
         }
         var film = new MovieFilm(media);
