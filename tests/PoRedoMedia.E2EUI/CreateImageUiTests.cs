@@ -31,7 +31,7 @@ public sealed class CreateImageUiTests : UiTestBase
         await Assertions.Expect(page.GetByText("beach.png → Meme caption")).ToBeVisibleAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Run", Exact = true }).ClickAsync();
 
-        await Assertions.Expect(page.GetByText("Done. The results are in your gallery.")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await Assertions.Expect(page.GetByText("Done. The results are in your Library.")).ToBeVisibleAsync(new() { Timeout = 30_000 });
         await Assertions.Expect(page.GetByRole(AriaRole.Img, new() { Name = "Meme caption · beach" })).ToBeVisibleAsync();
         await Assertions.Expect(page.GetByText("9 of 10 runs left today")).ToBeVisibleAsync();
 

@@ -12,10 +12,7 @@ using PoRedoMedia.Api.Features.BulkStyles;
 using PoRedoMedia.Api.Features.Comics;
 using PoRedoMedia.Api.Features.Housekeeping;
 using PoRedoMedia.Api.Features.Media;
-using PoRedoMedia.Api.Features.MemeCaption;
 using PoRedoMedia.Api.Features.Movies;
-using PoRedoMedia.Api.Features.Preferences;
-using PoRedoMedia.Api.Features.Publishing;
 using PoRedoMedia.Api.Features.Quota;
 using PoRedoMedia.Api.Features.Render;
 using PoRedoMedia.Api.Features.Runs;
@@ -83,12 +80,10 @@ try
     builder.Services.AddSingleton<PoRedoMedia.Api.Features.Media.StorageUsage>();
     builder.Services.AddSingleton<MediaOutputs>();
     builder.Services.AddSingleton<ShareLinkStore>();
-    builder.Services.AddSingleton<PreferencesRepository>();
     builder.Services.AddSingleton<IShareLinks>(services => services.GetRequiredService<ShareLinkStore>());
     builder.Services.AddFunctions(builder.Configuration, builder.Environment);
     builder.Services.AddMovies();
     builder.Services.AddComics(builder.Configuration, builder.Environment);
-    builder.Services.AddPublishing(builder.Configuration, builder.Environment);
     builder.Services.AddSingleton(TimeProvider.System);
     // The form rules (Shared/Validation), registered from one source of truth shared with the client.
     PoRedoMediaValidators.RegisterAll(new ScopedValidatorRegistrar(builder.Services));
@@ -167,7 +162,7 @@ try
         "style-src 'self' 'unsafe-inline'; " +
         "img-src 'self' data: blob: https://*.blob.core.windows.net http://127.0.0.1:* http://localhost:*; " +
         "media-src 'self' data: blob: https://*.blob.core.windows.net http://127.0.0.1:* http://localhost:*; " +
-        "connect-src 'self' ws: wss: https://*.blob.core.windows.net http://127.0.0.1:* http://localhost:* https://huggingface.co https://*.hf.co; " +
+        "connect-src 'self' ws: wss: https://*.blob.core.windows.net http://127.0.0.1:* http://localhost:*; " +
         "worker-src 'self' blob:; " +
         "font-src 'self' data:; " +
         "object-src 'none'; " +
@@ -222,14 +217,11 @@ try
     app.MapDeviceResults();
     app.MapQuota();
     app.MapRuns();
-    app.MapMemeTemplates();
     app.MapBulkPrompts();
     app.MapExports();
     app.MapSharing();
-    app.MapPreferences();
     app.MapMovies();
     app.MapComics();
-    app.MapPublishing();
     app.MapClientErrors();
     app.MapHub<RunHub>(RunHub.Path);
     // Any other /api path is a JSON 404, never the app's HTML page.

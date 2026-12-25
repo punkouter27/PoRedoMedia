@@ -28,8 +28,6 @@ public sealed class MovieEngine
     private readonly (JsonChat Chat, SeeingChat See)? _chats;
     private readonly ImageMaker? _pictures;
     private readonly Func<string, string, CancellationToken, Task>? _footage;
-    private readonly Func<string, int, string, CancellationToken, Task>? _stock;
-    private readonly SceneRenderer? _scenes;
     private readonly (string Id, string Secret)? _youTube;
     private readonly IHttpClientFactory _http;
 
@@ -111,29 +109,6 @@ public sealed class MovieEngine
             CostEstimate.HostPicturePrice = config.GetValue<decimal?>("AiPricing:ImageUsd");
             CostEstimate.VideoPrice = (config.GetValue<decimal?>("AiPricing:VideoUsd") ?? 0.80m) + (CostEstimate.HostPicturePrice ?? 0);
         }
-        if (!mock)
-        {
-            var stockHttp = http.CreateClient(MovieAi.HttpClientName);
-            var pexels = AiFoundryClient.Setting(config, MovieKeys.PexelsKey) is { } pKey ? new PexelsStock(pKey, stockHttp) : null;
-            var tenor = AiFoundryClient.Setting(config, MovieKeys.TenorKey) is { } tKey ? new TenorStock(tKey, stockHttp) : null;
-            var wikimedia = new WikimediaStock(stockHttp);
-            _stock = async (words, take, outputPath, ct) =>
-            {
-                if (pexels is not null)
-                {
-                    try { await pexels.FindAsync(words, take, outputPath, ct); return; }
-                    catch (InvalidOperationException) { }
-                }
-                if (tenor is not null)
-                {
-                    try { await tenor.FindAsync(words, take, outputPath, ct); return; }
-                    catch (InvalidOperationException) { }
-                }
-                await wikimedia.FindAsync(words, take, outputPath, ct);
-            };
-        }
-        if (FFmpegAvailable && SceneRenderer.Locate(AiFoundryClient.Setting(config, MovieKeys.Browser)) is { } browser)
-            _scenes = new SceneRenderer(browser, Runner);
         if (AiFoundryClient.Setting(config, MovieKeys.YouTubeClientId) is { } id && AiFoundryClient.Setting(config, MovieKeys.YouTubeClientSecret) is { } secret)
             _youTube = (id, secret);
 
@@ -216,57 +191,15 @@ public sealed class MovieEngine
             Subjects = new MediaCache(Path.Combine(folder, "subject")),
             PictureMade = CostEstimate.PriceOf(ImageModel, quality) is { } dollars ? () => SpendLog.Add(folder, SpendLog.Picture, dollars) : null,
             VideoMade = () => SpendLog.Add(folder, SpendLog.AiVideo, CostEstimate.VideoPrice - (CostEstimate.HostPicturePrice ?? 0)),
-            Stock = _stock,
             Video = _footage is null ? null : async (shot, output, ct) =>
             {
                 await _footage(shot, output, ct);
                 if (CostEstimate.HostPicturePrice is { } still) SpendLog.Add(folder, SpendLog.Picture, still); // the picture it was set moving from
             },
-            Scene = _scenes is null ? null : (request, output, ct) => DrawSceneAsync(writer, _scenes, request, output, ct),
             Rethink = writer.RethinkPictureAsync,
         };
 
     public YouTube? YouTube() => _youTube is var (id, secret) ? new YouTube(id, secret, _http.CreateClient(MovieAi.UploadClientName).SendAsync) : null;
-
-    /// <summary>
-    /// Has a scene written and drawn. Code that does not run is sent back once with what the browser said was wrong,
-    /// which puts most of them right. Code that runs can still draw a label off the frame or under the captions, so a
-    /// frame of it once built is looked at, and a fault found is sent back once.
-    /// </summary>
-    private async Task DrawSceneAsync(IScriptWriter script, SceneRenderer scenes, SceneRequest request, string output, CancellationToken ct)
-    {
-        var scene = await script.WriteSceneAsync(request, ct);
-        try
-        {
-            await scenes.RenderAsync(scene, request.Length, output, ct);
-        }
-        catch (SceneCodeException e)
-        {
-            await scenes.RenderAsync(await script.WriteSceneAsync(request, ct, scene, e.Detail), request.Length, output, ct);
-            return; // already sent back once
-        }
-
-        var (frame, better) = (Files.NewScratchFile(".png"), Files.NewScratchFile(".mp4"));
-        try
-        {
-            // Once it has built: it builds until about 85% of its length and then holds.
-            await Runner.RunAsync(EpisodeFFmpegArgs.Still(output, request.Length * 0.9, 0, frame), Path.GetDirectoryName(frame)!, null, null, ct);
-            if (await script.CheckSceneAsync(frame, ct) is { Fine: false } verdict)
-            {
-                await scenes.RenderAsync(await script.WriteSceneAsync(request, ct, scene, verdict.Problem), request.Length, better, ct);
-                File.Move(better, output, overwrite: true);
-            }
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            // The scene that was drawn runs: it is kept, faults and all, rather than nothing.
-        }
-        finally
-        {
-            File.Delete(frame);
-            File.Delete(better);
-        }
-    }
 }
 
 /// <summary>Configuration keys Create Movie adds. Every one is optional.</summary>
@@ -300,15 +233,6 @@ public static class MovieKeys
     /// <summary>About what Meme-ify costs for one clip, in dollars, for the estimate shown before rendering. Empty = 0.03.</summary>
     public const string MemePrice = "Movie:MemeifyUsd";
     public const string MemeAtOnce = "Movie:MemeifyAtOnce";
-
-    /// <summary>A Pexels key: stock photos are offered when it is set.</summary>
-    public const string PexelsKey = "Pexels:ApiKey";
-
-    /// <summary>A Tenor v2 key: reaction GIFs are offered when it is set.</summary>
-    public const string TenorKey = "Tenor:ApiKey";
-
-    /// <summary>A Chromium-family browser for code-drawn scenes. Empty = Edge or Chromium where the system keeps it.</summary>
-    public const string Browser = "Movie:BrowserPath";
 
     /// <summary>A Google OAuth client of the "Web application" kind; uploading to YouTube is offered when both are set.</summary>
     public const string YouTubeClientId = "YouTube:ClientId";

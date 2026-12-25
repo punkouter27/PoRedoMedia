@@ -20,24 +20,6 @@
     transition: transform 220ms var(--po-spring);
 }
 
-/* Which one described the picture: this device or the server. */
-.run-looker {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    align-self: flex-start;
-    padding: 0.15rem 0.6rem 0.15rem 0.4rem;
-    border-radius: 2rem;
-    font-size: 0.8rem;
-    background: color-mix(in srgb, var(--rz-primary) 10%, transparent);
-    color: var(--rz-text-color);
-}
-
-.run-looker ::deep .rzi {
-    font-size: 1rem;
-    color: var(--rz-primary);
-}
-
 .run-step-stats {
     font-size: 0.8rem;
     font-weight: 400;
@@ -140,23 +122,5 @@
 .run-log-cue {
     color: var(--rz-primary);
     font-weight: 600;
-}
-
-/* ── Effects ────────────────────────────────────────────────────────────────────────── */
-.run-reactor {
-    display: block;
-    width: 100%;
-    height: 190px;
-}
-
-/* The reveal's canvas sits over the result picture and may spill past it. */
-.run-result {
-    position: relative;
-}
-
-.run-result ::deep .po-morph {
-    position: absolute;
-    z-index: 2;
-    pointer-events: none;
 }
 

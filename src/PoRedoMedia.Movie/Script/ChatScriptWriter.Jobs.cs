@@ -10,39 +10,6 @@ public sealed partial class ChatScriptWriter
             Fenced("existing", " what=\"the picture that was declined\"", clip.Active.VisualPrompt) + Fenced("existing", " what=\"what the narrator says over it\"", clip.Active.Dialogue),
             "rethink", ScriptSchemas.Rethink, ct);
 
-    public async Task<Scene> WriteSceneAsync(SceneRequest request, CancellationToken ct, Scene? failed = null, string? problem = null)
-    {
-        var prompt = new StringBuilder()
-            .AppendLine(ScriptSchemas.SceneKind(request.Kind))
-            .AppendLine(FormattableString.Invariant($"Length: {request.Length.TotalSeconds:0} seconds."))
-            .AppendLine($"The look: {Visuals.LookInWords(request.Look)}.").AppendLine()
-            .Append(Fenced("topic", " what=\"what the scene shows\"", request.Shows)).AppendLine()
-            .Append(Fenced("existing", " what=\"the narration spoken over it\"", request.Narration));
-        if (failed is not null)
-            prompt.AppendLine()
-                .Append(Fenced("existing", " what=\"the script you wrote last time, which did not come out right\"", failed.Script))
-                .Append(Fenced("existing", " what=\"what was wrong with it\"", problem is { Length: > MaxErrorLength } ? problem[..MaxErrorLength] : problem ?? ""))
-                .AppendLine("Write the whole scene again so that it runs and the fault is gone.");
-
-        // Moving words and charts are near to a set pattern, which the fast model draws as well and far more cheaply.
-        // A diagram is not; but when the main model is too busy or too slow to answer, the fast one's is better than none.
-        var deployment = request.Kind is VisualKind.Chart or VisualKind.KineticText ? settings.FastChatDeployment : settings.ChatDeployment;
-        try
-        {
-            return await Ask<Scene>(deployment, ScriptSchemas.SceneSystem, prompt.ToString(), "scene", ScriptSchemas.Scene, ct);
-        }
-        catch (Exception e) when (deployment != settings.FastChatDeployment && IsBusy(e, ct))
-        {
-            return await Ask<Scene>(settings.FastChatDeployment, ScriptSchemas.SceneSystem, prompt.ToString(), "scene", ScriptSchemas.Scene, ct);
-        }
-    }
-
-    private const int MaxErrorLength = 400;
-
-    /// <summary>True when the service turned the request away for being busy, or did not answer in time; not when the user stopped it.</summary>
-    private static bool IsBusy(Exception e, CancellationToken ct) =>
-        e is ServiceBusyException or TimeoutException || (e is OperationCanceledException && !ct.IsCancellationRequested);
-
     public async Task<IReadOnlyList<ClipNote>> ReviewAsync(Episode episode, IReadOnlyList<GroundingSnippet> references, CancellationToken ct)
     {
         var script = string.Join("\n\n", episode.Clips.Select((c, i) => $"Clip {i + 1}: {c.Title}\n{c.Active.Dialogue}"));

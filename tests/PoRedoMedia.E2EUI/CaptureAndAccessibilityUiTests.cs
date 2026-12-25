@@ -29,7 +29,7 @@ public sealed class CaptureAndAccessibilityUiTests : UiTestBase
 
         await page.Locator("[data-fn=RapRoast] [role=checkbox]").ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Run", Exact = true }).ClickAsync();
-        await Assertions.Expect(page.GetByText("Done. The results are in your gallery.")).ToBeVisibleAsync(new() { Timeout = 120_000 });
+        await Assertions.Expect(page.GetByText("Done. The results are in your Library.")).ToBeVisibleAsync(new() { Timeout = 120_000 });
 
         await Assertions.Expect(page.Locator("figure.run-result audio[controls]")).ToHaveCountAsync(1);
         await Assertions.Expect(page.GetByRole(AriaRole.List, new() { Name = "Lyrics. Pick a line to play from there." })).ToBeVisibleAsync();
@@ -64,7 +64,7 @@ public sealed class CaptureAndAccessibilityUiTests : UiTestBase
         Assert.Contains(json.GetProperty("icons").EnumerateArray(), i => i.GetProperty("sizes").GetString() == "512x512");
         Assert.Equal(1, await anonymous.Locator("link[rel=manifest]").CountAsync());
 
-        var page = await SignedInPageAsync("/", "poredomedia:adv:device-ai", "poredomedia:adv:costs", "poredomedia:adv:recipes");
+        var page = await SignedInPageAsync("/", "poredomedia:adv:costs");
         await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Choose a photo" })).ToBeVisibleAsync(new() { Timeout = 30_000 });
         await ScanAsync(page, "create-1-media");
 

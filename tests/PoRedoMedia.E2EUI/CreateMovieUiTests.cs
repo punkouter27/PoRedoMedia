@@ -26,17 +26,18 @@ public sealed class CreateMovieUiTests : UiTestBase
         await Assertions.Expect(page.GetByAltText("The intro as it will look")).ToBeVisibleAsync(new() { Timeout = 30_000 });
         await ShotAsync(page, "1-channel");
 
-        // Title, episode and one film. With no clip yet the upload is open, Make is disabled and the hint says why.
+        // Title, episode and one film. With no clip yet the upload is open, Make movie is disabled and the hint says why.
         await page.GetByLabel("Title", new() { Exact = true }).FillAsync("Treehouse Day");
-        await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Make the video from my films" })).ToBeDisabledAsync();
+        await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Make movie" })).ToBeDisabledAsync();
         await Assertions.Expect(page.GetByText("Add at least one video clip", new() { Exact = false }).First).ToBeVisibleAsync();
         await page.SetInputFilesAsync(".mv-add-films input[type=file]", new FilePayload { Name = "treehouse.mp4", MimeType = "video/mp4", Buffer = await CreateVideoUiTests.ClipAsync(8) });
         await Assertions.Expect(page.Locator(".mv-film")).ToHaveCountAsync(1, new() { Timeout = 60_000 });
         await Assertions.Expect(page.Locator(".mv-film")).ToContainTextAsync("Narrated");
         await ShotAsync(page, "2-films");
 
-        // It says what it will do and asks first; then the finished video is there, under the typed title.
-        await page.GetByRole(AriaRole.Button, new() { Name = "Make the video from my films" }).ClickAsync();
+        // Switch to General so the typed title and manual settings are used.
+        await page.Locator(".mv-kind").GetByText("General", new() { Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Make movie" }).ClickAsync();
         await Assertions.Expect(page.GetByRole(AriaRole.Alertdialog)).ToContainTextAsync("Meme-ify");
         await page.GetByRole(AriaRole.Button, new() { Name = "Make it" }).ClickAsync();
         await Assertions.Expect(page.GetByLabel("The finished video")).ToBeVisibleAsync(new() { Timeout = 240_000 });
@@ -80,7 +81,8 @@ public sealed class CreateMovieUiTests : UiTestBase
         await film.First.GetByLabel("What this film shows").FillAsync("Hammering the last board in");
         await ShotAsync(page, "4-film-options");
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Make the video from my films" }).ClickAsync();
+        await page.Locator(".mv-kind").GetByText("General", new() { Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Make movie" }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Make it" }).ClickAsync();
         await Assertions.Expect(page.GetByLabel("The finished video")).ToBeVisibleAsync(new() { Timeout = 240_000 });
         await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Render again" })).ToBeVisibleAsync();
@@ -107,7 +109,7 @@ public sealed class CreateMovieUiTests : UiTestBase
         await Assertions.Expect(page.GetByText("Auto picks the narrator, the roast and the music")).ToBeVisibleAsync();
 
         // One button, no settings: it still says what it does and costs first.
-        await page.GetByRole(AriaRole.Button, new() { Name = "Just make it" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Make movie" }).ClickAsync();
         await Assertions.Expect(page.GetByRole(AriaRole.Alertdialog)).ToContainTextAsync("decides what kind of video they make");
         await page.GetByRole(AriaRole.Button, new() { Name = "Make it" }).ClickAsync();
         await Assertions.Expect(page.GetByLabel("The finished video")).ToBeVisibleAsync(new() { Timeout = 240_000 });

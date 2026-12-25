@@ -2,7 +2,6 @@ using System.Text.Json;
 using PoRedoMedia.Api.Common;
 using PoRedoMedia.Api.Features.Render;
 using PoRedoMedia.Api.Features.Video;
-using PoRedoMedia.Movie.Pictures;
 using PoRedoMedia.Shared.Enums;
 using PoRedoMedia.Shared.Models;
 
@@ -66,41 +65,13 @@ public sealed class FeatureUpgradesTests
     }
 
     [Fact]
-    public void Stock_payloads_and_wire_json_are_read_and_round_tripped()
+    public void Wire_json_round_trips_vision_boxes()
     {
-        // WikimediaStock ExtractsThumbUrlFromQueryPayload.
-        {
-            using var doc = JsonDocument.Parse("""
-                {"query":{"pages":{"101":{"imageinfo":[{"thumburl":"https://upload.wikimedia.org/wikipedia/commons/thumb/a.jpg","url":"https://upload.wikimedia.org/wikipedia/commons/a.jpg"}]}}}}
-                """);
-
-            Assert.Equal("https://upload.wikimedia.org/wikipedia/commons/thumb/a.jpg", WikimediaStock.ExtractImageUrl(doc.RootElement, 0));
-            Assert.Null(WikimediaStock.ExtractImageUrl(doc.RootElement, 3));
-        }
-
-        // TenorStock ExtractsMediumGifUrl.
-        {
-            using var doc = JsonDocument.Parse("""
-                {"results":[{"media_formats":{"mediumgif":{"url":"https://media.tenor.com/abc/demo.gif"}}}]}
-                """);
-
-            Assert.Equal("https://media.tenor.com/abc/demo.gif", TenorStock.ExtractMediaUrl(doc.RootElement, 0));
-            Assert.Null(TenorStock.ExtractMediaUrl(doc.RootElement, 2));
-        }
-
-        // WireJson RoundTripsVisionBoxesAndLocalDirectorDraft.
-        {
-            var boxes = new[] { new VisionBoxDto("person", 0.1, 0.2, 0.3, 0.4) };
-            var boxJson = JsonSerializer.Serialize(boxes, WireJson.Default.VisionBoxDtoArray);
-            var backBoxes = JsonSerializer.Deserialize(boxJson, WireJson.Default.VisionBoxDtoArray);
-            Assert.NotNull(backBoxes);
-            Assert.Single(backBoxes);
-            Assert.Equal("person", backBoxes[0].Label);
-
-            var draft = new LocalDirectorDraftDto("TOP", "BOTTOM", "brainrot", "Instant punchline");
-            var draftJson = JsonSerializer.Serialize(draft, WireJson.Default.LocalDirectorDraftDto);
-            var backDraft = JsonSerializer.Deserialize(draftJson, WireJson.Default.LocalDirectorDraftDto);
-            Assert.Equal(draft, backDraft);
-        }
+        var boxes = new[] { new VisionBoxDto("person", 0.1, 0.2, 0.3, 0.4) };
+        var boxJson = JsonSerializer.Serialize(boxes, WireJson.Default.VisionBoxDtoArray);
+        var backBoxes = JsonSerializer.Deserialize(boxJson, WireJson.Default.VisionBoxDtoArray);
+        Assert.NotNull(backBoxes);
+        Assert.Single(backBoxes);
+        Assert.Equal("person", backBoxes[0].Label);
     }
 }

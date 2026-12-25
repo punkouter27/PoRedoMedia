@@ -6,15 +6,7 @@
 @inject NavigationManager Navigation
 @inject DialogService Dialogs
 @inject IJSRuntime JS
-@inject SessionCostService Cost
-@inject AppSettings Settings
 
-@if (Settings[AppSettings.CostEstimates] && Cost.Total > 0)
-{
-    <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0 rz-mb-2" title="An estimate from list prices for the runs started in this tab. Not a bill.">
-        About $@Cost.Total.ToString("0.00") spent on AI in this tab.
-    </RadzenText>
-}
 @if (!Tracker.Loaded && Tracker.Runs.Count == 0)
 {
     @* Placeholders the shape of run cards, while the recent runs are read. *@
@@ -162,7 +154,6 @@ else
                 return;
             }
 
-            await JS.InvokeVoidAsync("poSfx.play", "start");
             await JS.InvokeVoidAsync("poMedia.askNotify");
             View(Tracker.Track(started));
         }

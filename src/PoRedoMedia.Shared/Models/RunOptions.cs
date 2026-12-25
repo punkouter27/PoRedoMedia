@@ -30,12 +30,8 @@ public static class RunOptions
     public const string MemeMode = "MemeCaption.mode";
     public const string MemeModeAi = "ai";
     public const string MemeModeText = "text";
-    public const string MemeModeTemplate = "template";
     public const string MemeTop = "MemeCaption.top";
     public const string MemeBottom = "MemeCaption.bottom";
-    public const string MemeTemplate = "MemeCaption.template";
-
-    public static string MemeZone(int index) => $"MemeCaption.zone{index}";
 
     /// <summary>What should happen in the clip. Required for Photo to video.</summary>
     public const string VideoPrompt = "PhotoToVideo.prompt";
@@ -90,15 +86,9 @@ public static class RunOptions
     public static string BulkPrompt(int index) => $"BulkStyles.prompt{index}";
 }
 
-/// <summary>A meme layout: where each line of text goes. The user's picture is the artwork.</summary>
-public sealed record MemeTemplateDto(string Id, string Name, string Description, int RequiredZoneCount, string[] ZoneLabels);
-
 /// <summary>Normalized (0..1) bounding box detected on-device by Florence-2 for sticker aiming.</summary>
 public sealed record VisionBoxDto(string Label, double X, double Y, double W, double H)
 {
     public double CenterX => Math.Clamp(X + W / 2.0, 0.0, 1.0);
     public double CenterY => Math.Clamp(Y + H / 2.0, 0.0, 1.0);
 }
-
-/// <summary>Structured comedy draft returned by the in-browser director LLM.</summary>
-public sealed record LocalDirectorDraftDto(string? TopText, string? BottomText, string? Persona, string? Reply);

@@ -7,27 +7,45 @@ namespace PoRedoMedia.Client.Services;
 public sealed record AppSetting(string Key, bool On);
 
 /// <summary>
-/// What the app shows, fixed by the owner (2026-11-20): there is no Settings page. Cost estimates,
-/// visual effects and the movie's advanced controls are on; on-device AI and recipes are off (and
-/// interface sounds stay muted, js/sfx.js). A switch that is off can still be turned on by its key in
-/// this browser's storage, which is how the browser tests reach those screens.
+/// User-configurable toggles shown in the header Settings dialog. Each defaults to on and is persisted
+/// in this browser's storage so pages can read them synchronously during render.
 /// </summary>
 public sealed class AppSettings(IJSRuntime js)
 {
-    public static readonly AppSetting OnDeviceAi = new("poredomedia:adv:device-ai", On: false);
-
-    public static readonly AppSetting Recipes = new("poredomedia:adv:recipes", On: false);
-
     public static readonly AppSetting CostEstimates = new("poredomedia:adv:costs", On: true);
 
-    /// <summary>Read by the effects layer itself (js/fx/fx-core.js), which also honours reduced motion.</summary>
+    /// <summary>Toggles CSS motion/transitions (browser-actions.js applyFx), which also honours reduced motion.</summary>
     public static readonly AppSetting VisualEffects = new("poredomedia:fx", On: true);
 
     public static readonly AppSetting MovieAdvanced = new("poredomedia:adv:movie", On: true);
 
+    /// <summary>Raised whenever a setting changes so open pages can re-render immediately.</summary>
+    public event Action? Changed;
+
     // Read straight from the browser's storage: the WASM runtime calls JS in-process, so pages
     // can ask while they render instead of waiting a round trip.
-    public bool this[AppSetting setting] => setting.On || Read(setting.Key) == "on";
+    public bool this[AppSetting setting] => Read(setting.Key) switch
+    {
+        "on" => true,
+        "off" => false,
+        _ => setting.On,
+    };
+
+    public async Task SetAsync(AppSetting setting, bool on)
+    {
+        try
+        {
+            await js.InvokeVoidAsync("poMedia.write", setting.Key, on ? "on" : "off");
+            if (setting == VisualEffects)
+                await js.InvokeAsync<bool>("poMedia.applyFx");
+        }
+        catch (JSException)
+        {
+            // Private browsing / storage disabled: still notify listeners for this render cycle.
+        }
+
+        Changed?.Invoke();
+    }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The result is a string, which trimming always keeps.")]
     private string? Read(string key) => js is IJSInProcessRuntime local ? local.Invoke<string?>("poMedia.read", key) : null;

@@ -6,7 +6,6 @@
 @inject ContextMenuService Menus
 @inject NotificationService Notifications
 @inject IJSRuntime JS
-@inject AppSettings Settings
 
 <section class="media-panel" aria-label="Details">
     <RadzenStack Gap="0.75rem">
@@ -14,7 +13,7 @@
             <RadzenFormField Text="Title" class="po-grow">
                 <RadzenTextBox @bind-Value="_title" MaxLength="120" aria-label="Title" Change="@(_ => SaveAsync(_title, null))" />
             </RadzenFormField>
-            <RadzenButton Icon="close" Variant="Variant.Text" ButtonStyle="ButtonStyle.Base" aria-label="Close the details" title="Close (Esc)"
+            <RadzenButton Icon="close" Variant="Variant.Text" ButtonStyle="ButtonStyle.Base" aria-label="Close the details" title="Close"
                           Click="@(() => Closed.InvokeAsync())" />
         </div>
 
@@ -28,22 +27,7 @@
         }
         else
         {
-            <div @ref="_previewHost" class="media-preview-host">
-                <MediaView Media="Media" Class="media-preview" />
-            </div>
-            @if (Media.Kind is MediaKind.Image or MediaKind.Video)
-            {
-                <RadzenSelectBar TValue="string" Value="@_shader" Change="SetShaderAsync" Size="ButtonSize.ExtraSmall" aria-label="Live shader preview">
-                    <Items>
-                        <RadzenSelectBarItem Text="Normal" Value="@("none")" />
-                        <RadzenSelectBarItem Text="DeepFry" Value="@("deepfry")" />
-                        <RadzenSelectBarItem Text="Zoom" Value="@("zoom")" />
-                        <RadzenSelectBarItem Text="VHS" Value="@("vhs")" />
-                        <RadzenSelectBarItem Text="Comic" Value="@("comichalftone")" />
-                        <RadzenSelectBarItem Text="CRT" Value="@("crt")" />
-                    </Items>
-                </RadzenSelectBar>
-            }
+            <MediaView Media="Media" Class="media-preview" />
             @if (Media.Text is not null)
             {
                 <pre class="media-text" tabindex="0">@Media.Text</pre>
@@ -72,17 +56,17 @@
                 @if (Before is not null)
                 {
                     <RadzenButton Icon="compare" Variant="@(_comparing ? Variant.Filled : Variant.Text)" Click="ToggleCompare"
-                                  aria-label="Compare" title="Before and after, with a slider (C)" aria-pressed="@(_comparing ? "true" : "false")" />
+                                  aria-label="Compare" title="Before and after, with a slider" aria-pressed="@(_comparing ? "true" : "false")" />
                 }
                 <RadzenButton Icon="download" Variant="Variant.Text" aria-label="Download" title="Download"
                               Click="@(() => JS.InvokeVoidAsync("poMedia.download", Media.Url + "?download=true"))" />
                 <RadzenButton Icon="link" Variant="@(_link is not null || Media.Shared ? Variant.Filled : Variant.Text)" Disabled="_busy"
-                              aria-label="Share" title="Share by link" data-fx-burst="share" aria-expanded="@(_link is not null ? "true" : "false")" Click="ToggleShareAsync" />
+                              aria-label="Share" title="Share by link" aria-expanded="@(_link is not null ? "true" : "false")" Click="ToggleShareAsync" />
                 <RadzenButton Icon="push_pin" Variant="@(Media.Pinned ? Variant.Filled : Variant.Text)" Disabled="_busy"
-                              aria-label="@(Media.Pinned ? "Unpin" : "Pin")" title="@(Media.Pinned ? "Unpin: let it expire (P)" : "Pin: keep it past 30 days (P)")"
+                              aria-label="@(Media.Pinned ? "Unpin" : "Pin")" title="@(Media.Pinned ? "Unpin: let it expire" : "Pin: keep it past 30 days")"
                               aria-pressed="@(Media.Pinned ? "true" : "false")" Click="TogglePinAsync" />
                 <RadzenButton Icon="delete" Variant="Variant.Text" ButtonStyle="ButtonStyle.Danger" Disabled="_busy"
-                              aria-label="Delete" title="Delete (Del)" Click="DeleteAsync" />
+                              aria-label="Delete" title="Delete" Click="DeleteAsync" />
                 @if (MoreItems.Count > 0)
                 {
                     <RadzenButton Icon="more_vert" Variant="Variant.Text" aria-label="More actions" title="More actions" aria-haspopup="menu" Click="OpenMore" />
@@ -126,15 +110,6 @@
     private bool _busy;
     private bool _comparing;
     private ShareLinkDto? _link;
-    private ElementReference _previewHost;
-    private string _shader = "none";
-
-    private async Task SetShaderAsync(string effect)
-    {
-        _shader = effect;
-        await JS.LoadAsync(Scripts.MediaShaders);
-        await JS.InvokeVoidAsync("poMediaShaders.apply", _previewHost, effect);
-    }
 
     /// <summary>The actions only some items have, offered in the "More" menu.</summary>
     private List<ContextMenuItem> MoreItems
@@ -328,7 +303,6 @@
             return;
         }
 
-        await JS.InvokeVoidAsync("poSfx.play", "remove");
         await Deleted.InvokeAsync(Media);
     }
 }

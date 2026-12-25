@@ -3,7 +3,6 @@
 @using Microsoft.AspNetCore.Components.Forms
 @implements IAsyncDisposable
 @inject BlobUploadService Uploader
-@inject AppConfigService Config
 @inject IJSRuntime JS
 @inject DialogService Dialogs
 
@@ -14,7 +13,7 @@
         @if (Multiple)
         {
             <RadzenText TextStyle="TextStyle.H6" TagName="TagName.H2" class="rz-m-0">Choose your videos</RadzenText>
-            <RadzenText class="rz-m-0">Drop them here, or pick several files at once. Each one goes in your Library and in the list.</RadzenText>
+            <RadzenText class="rz-m-0">Drop them here, pick several files at once, or record with your webcam. Each one goes in your Library and in the list.</RadzenText>
             <RadzenText class="rz-m-0">MP4, MOV or WEBM, up to 200 MB and 2 minutes each.</RadzenText>
             <FilePick @ref="_file" Text="Choose files" Disabled="Busy" Accept="@Accept" Multiple="true" OnChange="UploadAsync" />
         }
@@ -26,12 +25,46 @@
             <FilePick @ref="_file" Text="Choose file" Disabled="Busy" Accept="@FilePick.ImageTypes" OnChange="UploadAsync" />
             <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">Got a video? <a href="movie">Create Movie</a> narrates it, meme-ifies it and roasts it.</RadzenText>
         }
-        @if (Camera && _hasCamera && !_cameraOn)
+        @if (!_cameraOn)
         {
-            <RadzenButton Text="Use the camera" Icon="photo_camera" Variant="Variant.Outlined" Disabled="Busy" Click="StartCameraAsync" />
+            var showPhotoCam = Camera && _hasCamera;
+            var showVideoCam = VideoCamera && _canRecordVideo;
+            @if (showPhotoCam && showVideoCam)
+            {
+                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.Center">
+                    <RadzenButton Text="Use the camera" Icon="photo_camera" Variant="Variant.Outlined" Disabled="Busy" Click="StartCameraAsync" />
+                    <RadzenButton Text="Record video" Icon="videocam" Variant="Variant.Outlined" Disabled="Busy" Click="StartVideoCameraAsync" />
+                </RadzenStack>
+            }
+            else if (showPhotoCam)
+            {
+                <RadzenButton Text="Use the camera" Icon="photo_camera" Variant="Variant.Outlined" Disabled="Busy" Click="StartCameraAsync" />
+            }
+            else if (showVideoCam)
+            {
+                <RadzenButton Text="Record video" Icon="videocam" Variant="Variant.Outlined" Disabled="Busy" Click="StartVideoCameraAsync" />
+            }
         }
         <video @ref="_camera" class="picker-camera" hidden="@(!_cameraOn)" playsinline muted aria-label="Camera preview"></video>
-        @if (_cameraOn)
+        @if (_cameraOn && _videoMode)
+        {
+            @if (_recording)
+            {
+                <RadzenText class="rz-m-0" aria-live="polite">Recording @($"{TimeSpan.FromSeconds(_recordSeconds):m\\:ss}") / 2:00…</RadzenText>
+                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.Center">
+                    <RadzenButton Text="Stop &amp; use video" Icon="stop" ButtonStyle="ButtonStyle.Danger" Click="StopRecordingAsync" />
+                    <RadzenButton Text="Cancel" Variant="Variant.Outlined" Click="CancelRecordingAsync" />
+                </RadzenStack>
+            }
+            else
+            {
+                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.Center">
+                    <RadzenButton Text="Start recording" Icon="fiber_manual_record" ButtonStyle="ButtonStyle.Danger" Click="StartRecordingAsync" />
+                    <RadzenButton Text="Cancel" Variant="Variant.Outlined" Click="StopCameraAsync" />
+                </RadzenStack>
+            }
+        }
+        else if (_cameraOn)
         {
             <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.Center">
                 <RadzenButton Text="Take the photo" Icon="camera" Click="TakePhotoAsync" />
@@ -65,6 +98,9 @@
     /// <summary>Offer "Use the camera" for a photo (Create Movie turns it off: its films are uploaded videos).</summary>
     [Parameter] public bool Camera { get; set; } = true;
 
+    /// <summary>Offer "Record video" to capture a webcam clip up to 2 minutes.</summary>
+    [Parameter] public bool VideoCamera { get; set; }
+
     /// <summary>What the file chooser offers when <see cref="Multiple"/>; a single pick (Create) takes photos.</summary>
     [Parameter] public string Accept { get; set; } = FilePick.MediaTypes;
 
@@ -88,10 +124,15 @@
     private ElementReference _zone;
     private ElementReference _camera;
     private bool _hasCamera;
+    private bool _canRecordVideo;
     private bool _cameraOn;
+    private bool _videoMode;
+    private bool _recording;
+    private int _recordSeconds;
+    private CancellationTokenSource? _recordTimer;
     private bool _rendered;
 
-    private bool Busy => _percent is not null || _status is not null;
+    private bool Busy => _percent is not null || _status is not null || _recording;
 
     private async Task ConfirmLeaveAsync(LocationChangingContext context)
     {
@@ -107,6 +148,7 @@
         _rendered = true;
         await JS.InvokeVoidAsync("poMedia.acceptDropAndPaste", _zone, _file!.Element);
         _hasCamera = await JS.InvokeAsync<bool>("poMedia.hasCamera");
+        _canRecordVideo = await JS.InvokeAsync<bool>("poMedia.canRecordVideo");
         StateHasChanged();
         if (TakeShared)
             await JS.InvokeAsync<bool>("poMedia.takeShared", _file.Element);
@@ -114,8 +156,76 @@
 
     private async Task StartCameraAsync()
     {
-        _cameraOn = await JS.InvokeAsync<bool>("poMedia.startCamera", _camera);
+        _videoMode = false;
+        _cameraOn = await JS.InvokeAsync<bool>("poMedia.startCamera", _camera, false);
         _error = _cameraOn ? null : "The camera could not be opened. Check that this site is allowed to use it.";
+    }
+
+    private async Task StartVideoCameraAsync()
+    {
+        _videoMode = true;
+        _cameraOn = await JS.InvokeAsync<bool>("poMedia.startCamera", _camera, true);
+        if (!_cameraOn)
+            _videoMode = false;
+        _error = _cameraOn ? null : "The camera could not be opened. Check that this site is allowed to use it.";
+    }
+
+    private async Task StartRecordingAsync()
+    {
+        if (!await JS.InvokeAsync<bool>("poMedia.startRecording", _camera, _file!.Element, 120))
+        {
+            _error = "Video recording could not be started in this browser.";
+            return;
+        }
+
+        _error = null;
+        _recording = true;
+        _recordSeconds = 0;
+        StopRecordTimer();
+        var timerCts = _recordTimer = new CancellationTokenSource();
+        _ = InvokeAsync(async () =>
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(timerCts.Token))
+                {
+                    _recordSeconds++;
+                    if (_recordSeconds >= 120)
+                    {
+                        (_recording, _cameraOn, _videoMode) = (false, false, false);
+                        StateHasChanged();
+                        break;
+                    }
+                    StateHasChanged();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Stopped or cancelled.
+            }
+        });
+    }
+
+    private async Task StopRecordingAsync()
+    {
+        StopRecordTimer();
+        (_recording, _cameraOn, _videoMode) = (false, false, false);
+        await JS.InvokeVoidAsync("poMedia.stopRecording", _camera, false);
+    }
+
+    private async Task CancelRecordingAsync()
+    {
+        StopRecordTimer();
+        (_recording, _cameraOn, _videoMode) = (false, false, false);
+        await JS.InvokeVoidAsync("poMedia.stopRecording", _camera, true);
+    }
+
+    private void StopRecordTimer()
+    {
+        _recordTimer?.Cancel();
+        _recordTimer?.Dispose();
+        _recordTimer = null;
     }
 
     private async Task TakePhotoAsync()
@@ -127,8 +237,9 @@
 
     private async Task StopCameraAsync()
     {
+        StopRecordTimer();
         await JS.InvokeVoidAsync("poMedia.stopCamera", _camera);
-        _cameraOn = false;
+        (_recording, _cameraOn, _videoMode) = (false, false, false);
     }
 
     private async Task UploadAsync(InputFileChangeEventArgs e)
@@ -183,19 +294,6 @@
                 _status = $"{which}Looking through the video…";
                 StateHasChanged();
                 await JS.InvokeAsync<int>("poMedia.analyseVideo", input, media.Id, i);
-
-                // No speech model on the server: the browser's own hears the video instead.
-                if ((await Config.GetAsync())?.ServerSpeech == false)
-                {
-                    _status = $"{which}Listening to the video on your device…";
-                    StateHasChanged();
-                    using var progress = DotNetObjectReference.Create(new BlobUploadService.ProgressSink(percent =>
-                    {
-                        _status = percent >= 0 ? $"Getting the on-device speech model ready: {percent}%" : $"{which}Listening to the video on your device…";
-                        InvokeAsync(StateHasChanged);
-                    }));
-                    await JS.InvokeAsync<int>("poDeviceAi.transcribeVideo", input, media.Id, progress, i);
-                }
             }
 
             _status = null;
@@ -211,6 +309,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        StopRecordTimer();
         if (!_rendered)
             return;
 

@@ -61,16 +61,8 @@ public sealed class NavigationUiTests : UiTestBase
         await page.GetByRole(AriaRole.Button, new() { Name = "Go to Create" }).ClickAsync();
         await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Go to Create" })).ToHaveCountAsync(0);
 
-        // The keys: ? lists them, / finds the Library's search.
-        await page.Keyboard.PressAsync("?");
-        await Assertions.Expect(page.GetByRole(AriaRole.Dialog, new() { Name = "Keyboard shortcuts" })).ToBeVisibleAsync();
-        await page.Keyboard.PressAsync("Escape");
-        await Assertions.Expect(page.GetByRole(AriaRole.Dialog, new() { Name = "Keyboard shortcuts" })).ToHaveCountAsync(0);
         await nav.GetByRole(AriaRole.Link, new() { Name = "Library" }).ClickAsync();
         await Assertions.Expect(page.GetByText("Nothing here yet")).ToBeVisibleAsync(new() { Timeout = 30_000 });
-        await page.Locator("body").ClickAsync(new() { Position = new() { X = 5, Y = 300 } });
-        await page.Keyboard.PressAsync("/");
-        await Assertions.Expect(page.GetByRole(AriaRole.Textbox, new() { Name = "Search titles and words" })).ToBeFocusedAsync();
 
         Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
     }

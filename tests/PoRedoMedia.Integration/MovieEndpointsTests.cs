@@ -20,13 +20,13 @@ public sealed class MovieEndpointsTests(TestStorageFixture testStorage)
             var kit = await me.GetFromJsonAsync("/api/movies/kit/General", WireJson.Default.MovieKitDto);
             Assert.Equal(("My Movies", "Movie", 1), (kit!.ChannelName, kit.Structure, kit.NextNumber));
 
-            // A movie is the user's own videos between the intro and outro: with none, no script is written.
+            // A movie is the user's own videos between the intro and outro: with none, making is refused.
             var request = new MovieLessonRequest("General", "Movie", "Our weekend building the treehouse", "", 1, []);
-            var refused = await me.PostAsJsonAsync("/api/movies/write", request, WireJson.Default.MovieLessonRequest);
+            var refused = await me.PostAsJsonAsync("/api/movies/make", request, WireJson.Default.MovieLessonRequest);
             Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
             Assert.Contains("Add a film first.", await refused.Content.ReadAsStringAsync()); // a validation problem (MovieLessonRequestValidator)
 
-            // With two films, a script is written as a job: one clip for each film and nothing between them. With no
+            // With two films, a movie is made as a job: one clip for each film and nothing between them. With no
             // script model configured its words are stand-ins.
             List<MovieFilmDto> films = [];
             foreach (var name in new[] { "deck.mp4", "ladder.mp4" })
@@ -35,9 +35,9 @@ public sealed class MovieEndpointsTests(TestStorageFixture testStorage)
                 films.Add(new((await upload.Content.ReadFromJsonAsync(WireJson.Default.MediaDto))!.Id, name, OwnSound: false));
             }
             request = request with { Films = [.. films] };
-            Assert.Equal(HttpStatusCode.OK, (await me.PostAsJsonAsync("/api/movies/write", request, WireJson.Default.MovieLessonRequest)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await me.PostAsJsonAsync("/api/movies/make", request, WireJson.Default.MovieLessonRequest)).StatusCode);
             MovieJobDto? job = null;
-            for (var i = 0; i < 120 && job is not { State: not "running" }; i++)
+            for (var i = 0; i < 600 && job is not { State: not "running" }; i++)
             {
                 await Task.Delay(250);
                 job = await me.GetFromJsonAsync("/api/movies/job", WireJson.Default.MovieJobDto);
@@ -64,16 +64,7 @@ public sealed class MovieEndpointsTests(TestStorageFixture testStorage)
             Assert.Equal((false, true), (quiet.Movie!.Clips[0].MemesOn, quiet.Movie.Clips[1].MemesOn));
             Assert.True((await PostAsync(me, $"/api/movies/{id}/edits", new MovieEdit("memes", first.Id, Flag: true))).Movie!.Clips[0].MemesOn);
 
-            // Rendering the movie is one run of the day's allowance (one here); with none left, the next is refused in words.
-            Assert.Equal(HttpStatusCode.OK, (await me.PostAsync($"/api/movies/{id}/render", null)).StatusCode);
-            for (var i = 0; i < 600; i++)
-            {
-                await Task.Delay(250);
-                job = await me.GetFromJsonAsync("/api/movies/job", WireJson.Default.MovieJobDto);
-                if (job is { State: not "running" } && job.Title.StartsWith("Rendering", StringComparison.Ordinal))
-                    break;
-            }
-            Assert.Equal("done", job!.State);
+            // Making the movie already spent the day's one run; rendering again is refused in words.
             var again = await me.PostAsync($"/api/movies/{id}/render", null);
             Assert.Equal(HttpStatusCode.OK, again.StatusCode);
             Assert.Contains("all 1 for today are used", (await again.Content.ReadFromJsonAsync(WireJson.Default.MovieReply))!.Error);
@@ -93,7 +84,7 @@ public sealed class MovieEndpointsTests(TestStorageFixture testStorage)
             // A write without the antiforgery token is refused like every other JSON write.
             var tokenless = factory.CreateClient();
             tokenless.DefaultRequestHeaders.Add("X-Fake-User", "dev|tokenless");
-            Assert.Equal(HttpStatusCode.BadRequest, (await tokenless.PostAsJsonAsync("/api/movies/write", request, WireJson.Default.MovieLessonRequest)).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await tokenless.PostAsJsonAsync("/api/movies/make", request, WireJson.Default.MovieLessonRequest)).StatusCode);
 
             // The download is one zip for YouTube and TikTok, packed first; once it has gone out the movie is removed.
             Assert.Equal(HttpStatusCode.NotFound, (await me.GetAsync($"/api/movies/{id}/download")).StatusCode);

@@ -2,12 +2,9 @@
    The state itself is kept by RunTracker, so it survives leaving and returning to the page. *@
 @implements IDisposable
 @inject RunTracker Tracker
-@inject IJSRuntime JS
 @inject AppSettings Settings
 
 <RadzenStack Gap="0.75rem">
-    @* The run as an orb: one blob per function, drawn into the core as each finishes (js/fx/reactor.js). *@
-    <canvas class="run-reactor po-fx-only" @ref="_reactor" aria-hidden="true"></canvas>
     <ol class="run-steps" aria-label="Steps">
         @foreach (var function in Run.Run.Functions)
         {
@@ -22,16 +19,6 @@
             </li>
         }
     </ol>
-    @* Which one looked at the picture; only worth saying once the device is in play (Settings → On-device AI). *@
-    @if (AiCatalog.LooksAtPicture(Run.Run.Functions, Run.Run.Options)
-        && (Settings[AppSettings.OnDeviceAi] || AiCatalog.RunsInBrowser(Run.Run.Options?.GetValueOrDefault(RunOptions.VisionModel))))
-    {
-        var device = AiCatalog.RunsInBrowser(Run.Run.Options?.GetValueOrDefault(RunOptions.VisionModel));
-        <span class="run-looker" title="What described the picture for this run">
-            <RadzenIcon Icon="@(device ? "devices" : "cloud")" aria-hidden="true" />
-            <span>Picture described: <strong>@(device ? "On device" : "Server")</strong></span>
-        </span>
-    }
 
     @if (!Run.Finished)
     {
@@ -41,7 +28,7 @@
     }
     else if (Run.Status == RunStatus.Complete)
     {
-        <RadzenAlert AlertStyle="AlertStyle.Success" AllowClose="false" class="rz-m-0 po-alert-ink">Done. The results are in your gallery.</RadzenAlert>
+        <RadzenAlert AlertStyle="AlertStyle.Success" AllowClose="false" class="rz-m-0 po-alert-ink">Done. The results are in your Library.</RadzenAlert>
     }
     else
     {
@@ -105,31 +92,10 @@
 @code {
     [Parameter, EditorRequired] public TrackedRun Run { get; set; } = null!;
 
-    private ElementReference _reactor;
-
-    /// <summary>Results already on screen. Only ones that arrive after that are revealed.</summary>
-    private readonly HashSet<Guid> _shown = [];
-
-    protected override void OnInitialized() => Tracker.Changed += Refresh;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override void OnInitialized()
     {
-        var functions = Run.Run.Functions;
-        var at = Run.Step is { } step ? Array.IndexOf(functions, step) : -1;
-        var done = Run.Status == RunStatus.Complete ? functions.Length : Math.Max(0, at);
-        var cancelled = Run.Status == RunStatus.Failed && Run.Message.StartsWith("Cancelled", StringComparison.Ordinal);
-        await JS.LoadAsync(Scripts.RunProgress);
-        await JS.InvokeVoidAsync("poReactor.update", _reactor, functions.Length, done, Run.Finished ? -1 : at, Run.Percent,
-            Run.Status.ToString(), cancelled, Run.Log.LastOrDefault(), Run.Step?.ToString());
-
-        // A new picture is rebuilt, pixel by pixel, out of the one it was made from.
-        foreach (var output in Run.Outputs)
-        {
-            if (!_shown.Add(output.Id) || firstRender)
-                continue;
-            if (output is { Kind: MediaKind.Image, ParentId: { } parent })
-                await JS.InvokeVoidAsync("poMorph.start", $".run-result[data-id='{output.Id}']", $"api/media/{parent}/content", output.Url);
-        }
+        Tracker.Changed += Refresh;
+        Settings.Changed += Refresh;
     }
 
     private void Refresh() => InvokeAsync(StateHasChanged);
@@ -179,5 +145,9 @@
         _ => "radio_button_unchecked",
     };
 
-    public void Dispose() => Tracker.Changed -= Refresh;
+    public void Dispose()
+    {
+        Tracker.Changed -= Refresh;
+        Settings.Changed -= Refresh;
+    }
 }

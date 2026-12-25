@@ -1,5 +1,5 @@
-@page "/gallery"
 @page "/library"
+@page "/gallery"
 @* The Library: the user's own uploads and results, one toolbar (LibraryToolbar), the cards
    (LibraryGrid) and the open item's details in a slide-out drawer (MediaDrawer). *@
 @implements IDisposable
@@ -9,43 +9,23 @@
 @inject DialogService Dialogs
 @inject ContextMenuService Menus
 @inject NavigationManager Navigation
-@inject Shortcuts Keys
 @inject IJSRuntime JS
 
 <PageTitle>Library · PoRedoMedia</PageTitle>
 
 <PageBoundary OnRetry="ReloadAsync">
     <RadzenStack Gap="0.75rem">
-        <LibraryToolbar Search="@_search" Kind="@_kind" Facet="@_facet" Sort="@_sort" SplitView="_splitView"
+        <LibraryToolbar Search="@_search" Kind="@_kind" Sort="@_sort"
                         SearchChanged="@(v => SetAsync(search: v))" KindChanged="@(v => SetAsync(kind: v))"
-                        FacetChanged="SetFacetAsync" SortChanged="@(v => SetAsync(sort: v))"
-                        SplitViewChanged="@(v => _splitView = v)"
+                        SortChanged="@(v => SetAsync(sort: v))"
                         Add="AddAsync" Picked="_picked.Count" Working="_working" ClearPicked="@(() => _picked = [])"
                         SelectAll="@(() => _picked = [.. Visible.Select(m => m.Id)])" Pin="PinPickedAsync" Download="DownloadPickedAsync" Delete="DeletePickedAsync" />
 
         <LibraryStorage @ref="_storage" Cleared="OnClearedAsync" />
 
-        @if (_splitView && Selected is { } splitSelected)
-        {
-            <RadzenSplitter Style="min-height: 60vh;">
-                <RadzenSplitterPane Size="62%" Min="320px">
-                    <LibraryGrid Items="_items" Visible="Visible" SelectedId="@(Picking ? null : _selectedId)" Picked="_picked"
-                                 Clicked="ClickAsync" Menu="@(a => OpenMenu(a.Event, a.Item))" TogglePick="TogglePick" Added="OnAddedAsync"
-                                 ClearFilters="@(() => { _facet = "Any"; return SetAsync(kind: "All", search: ""); })" />
-                </RadzenSplitterPane>
-                <RadzenSplitterPane Size="38%" Min="300px" Collapsible="true">
-                    <div class="rz-p-3">
-                        <MediaPanel Media="splitSelected" Family="@(_items ?? [])" Closed="@(() => SetAsync(clearSelected: true))" />
-                    </div>
-                </RadzenSplitterPane>
-            </RadzenSplitter>
-        }
-        else
-        {
-            <LibraryGrid Items="_items" Visible="Visible" SelectedId="@(Picking ? null : _selectedId)" Picked="_picked"
-                         Clicked="ClickAsync" Menu="@(a => OpenMenu(a.Event, a.Item))" TogglePick="TogglePick" Added="OnAddedAsync"
-                         ClearFilters="@(() => { _facet = "Any"; return SetAsync(kind: "All", search: ""); })" />
-        }
+        <LibraryGrid Items="_items" Visible="Visible" SelectedId="@(Picking ? null : _selectedId)" Picked="_picked"
+                     Clicked="ClickAsync" Menu="@(a => OpenMenu(a.Event, a.Item))" TogglePick="TogglePick" Added="OnAddedAsync"
+                     ClearFilters="@(() => SetAsync(kind: "All", search: ""))" />
     </RadzenStack>
 </PageBoundary>
 
@@ -61,17 +41,14 @@
 
     private List<MediaDto>? _items;
     private string _kind = "All";
-    private string _facet = "Any";
     private string _search = "";
     private string _sort = "Newest";
-    private bool _splitView;
     private Guid? _selectedId;
     private bool _working;
     private HashSet<Guid> _picked = [];
     private readonly LibrarySelection _selection = new();
     private bool _drawerOpen;
     private bool _disposed;
-    private IDisposable? _keys;
     private LibraryStorage? _storage;
 
     /// <summary>Measures storage again after the Library changed, without holding up the page.</summary>
@@ -89,28 +66,11 @@
 
     private MediaDto? Selected => Picking ? null : _items?.FirstOrDefault(m => m.Id == _selectedId);
 
-    private List<MediaDto> Visible => [.. Order(ApplyFacet(Filter(_items ?? [], _kind, _search), _facet), _sort)];
-
-    private static IEnumerable<MediaDto> ApplyFacet(IEnumerable<MediaDto> items, string facet) => facet switch
-    {
-        "Pinned" => items.Where(m => m.Pinned),
-        "Shared" => items.Where(m => m.Shared),
-        "Expiring" => items.Where(m => !m.Pinned && (DateTimeOffset.UtcNow - m.CreatedAt).TotalDays >= 20),
-        _ => items,
-    };
-
-    private async Task SetFacetAsync(string facet)
-    {
-        await JS.InvokeVoidAsync("poFlip.capture", ".gallery-card");
-        _facet = facet;
-        StateHasChanged();
-        await JS.InvokeVoidAsync("poFlip.play", ".gallery-card");
-    }
+    private List<MediaDto> Visible => [.. Order(Filter(_items ?? [], _kind, _search), _sort)];
 
     protected override async Task OnInitializedAsync()
     {
         Tracker.Finished += OnRunFinished;
-        _keys = Keys.Register(OnKeyAsync);
         _items = await Api.ListAsync();
     }
 
@@ -227,6 +187,7 @@
         var added = await Dialogs.OpenAsync<MediaPicker>("Add media", new Dictionary<string, object?>
         {
             [nameof(MediaPicker.ValueChanged)] = EventCallback.Factory.Create<MediaDto>(this, media => Dialogs.Close(media)),
+            [nameof(MediaPicker.VideoCamera)] = true,
         }, new DialogOptions { Width = "min(42rem, calc(100vw - 1rem))" });
         if (added is MediaDto media)
             await OnAddedAsync(media);
@@ -358,65 +319,14 @@
 
         _working = false;
         RefreshStorage();
-        await JS.InvokeVoidAsync("poSfx.play", "remove");
         if (failed.Count > 0)
             Notifications.Notify(NotificationSeverity.Error, "Some items were kept", $"{failed.Count} could not be deleted. An item with a run in progress cannot be.", 8000);
-    }
-
-    /// <summary>The Library's keys, from the app's one listener (Shared/ShortcutKeys). False for a key it leaves to the app.</summary>
-    private async Task<bool> OnKeyAsync(string key)
-    {
-        var visible = Visible;
-        var at = visible.FindIndex(m => m.Id == _selectedId);
-        var panel = Selected is not null ? _selection.Panel : null;
-        switch (key)
-        {
-            case "u" or "U":
-                await AddAsync();
-                break;
-            case "ArrowRight" or "ArrowDown" when visible.Count > 0:
-                await MoveAsync(visible[Math.Min(visible.Count - 1, at + 1)]);
-                break;
-            case "ArrowLeft" or "ArrowUp" when visible.Count > 0:
-                await MoveAsync(visible[Math.Max(0, at - 1)]);
-                break;
-            case "Escape":
-                if (Picking)
-                    _picked = [];
-                else
-                    await SetAsync(clearSelected: true);
-                break;
-            case "Enter" when Selected is { Kind: not MediaKind.Audio } source:
-                Navigation.NavigateTo(SourceLink.For(source));
-                break;
-            case "Delete" when panel is not null:
-                await panel.DeleteAsync();
-                break;
-            case "p" or "P" when panel is not null:
-                await panel.TogglePinAsync();
-                break;
-            case "c" or "C" when panel is not null:
-                panel.ToggleCompare();
-                break;
-            default:
-                return false;
-        }
-
-        StateHasChanged();
-        return true;
-    }
-
-    private async Task MoveAsync(MediaDto item)
-    {
-        await SetAsync(selected: item.Id);
-        await JS.InvokeVoidAsync("poMedia.scrollIntoView", $".gallery-card[data-id='{item.Id}']");
     }
 
     public void Dispose()
     {
         _disposed = true;
         Tracker.Finished -= OnRunFinished;
-        _keys?.Dispose();
         if (_drawerOpen)
             Dialogs.CloseSide();
     }

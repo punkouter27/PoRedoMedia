@@ -34,7 +34,6 @@ public sealed partial class ChatScriptWriter(ScriptModels settings, JsonChat cha
     [JsonSerializable(typeof(HostDto))]
     [JsonSerializable(typeof(LetteringDto))]
     [JsonSerializable(typeof(SaferPicture))]
-    [JsonSerializable(typeof(Scene))]
     [JsonSerializable(typeof(SceneVerdict))]
     [JsonSerializable(typeof(FootageSeen))]
     [JsonSerializable(typeof(PublishNotes))]

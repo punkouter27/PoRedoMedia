@@ -62,7 +62,6 @@ public sealed class FormValidatorTests
                     (typeof(ComicRequest), typeof(ComicRequestValidator)),
                     (typeof(MovieLessonRequest), typeof(MovieLessonRequestValidator)),
                     (typeof(MovieUploadRequest), typeof(MovieUploadRequestValidator)),
-                    (typeof(PublishRequest), typeof(PublishRequestValidator)),
                 ],
                 recorded.Registrations);
         }

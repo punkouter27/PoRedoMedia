@@ -15,6 +15,15 @@ var publish = movie.Publish;
 <div class="mv-video">
     <div class="mv-side">
         <strong>Finished video</strong>
+        @if (Store.Advanced)
+        {
+            <div class="mv-field">
+                <RadzenLabel Text="Video size" Component="mv-set-size" />
+                <RadzenDropDown Name="mv-set-size" TValue="string" Data="@config.ExportPresets" TextProperty="Label" ValueProperty="Value" Value="@Store.Prefs.ExportPreset"
+                                Change="@(v => Store.SavePrefsAsync(Store.Prefs with { ExportPreset = v?.ToString() ?? "Hd30" }))"
+                                title="Size and smoothness of the finished video. 4K and 60 fps take much longer to render." />
+            </div>
+        }
         <RadzenButton Text="@(publish.MasterUrl is null ? "Render finished video" : "Render again")" Icon="movie" Variant="@(publish.MasterUrl is null ? Variant.Filled : Variant.Outlined)" Disabled="@(Store.IsWorking || !config.Ffmpeg)" Click="RenderAsync" class="mv-wide"
                       title="@($"Build the finished video file with voice and pictures (no captions are drawn on it), plus a chapter list, a thumbnail and an upload description.{(config.Memes ? " Every film and AI video clip goes through Meme-ify first; you are shown what that costs and asked." : "")} A movie can be up to 10 minutes, each clip under two.")" />
         @if (publish.MasterUrl is { } master)

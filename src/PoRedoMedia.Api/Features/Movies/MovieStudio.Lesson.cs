@@ -168,20 +168,6 @@ public sealed partial class MovieStudio
         Enum.TryParse(request.Structure, out structure) && Enum.IsDefined(structure)
         && Enum.TryParse<Show>(request.Show, out var show) && BeatPlan.ShowOf(structure) == show;
 
-    /// <summary>Writes the script for a new movie, to look over clip by clip before anything is recorded.</summary>
-    /// <returns>Why it could not start, or null.</returns>
-    public string? WriteScript(MovieLessonRequest request)
-    {
-        if (request.Topic.Trim().Length == 0) return "Say what the movie is about first.";
-        if (!TryStructure(request, out var structure)) return "Choose how the movie is told first.";
-        if (request.Films.Length == 0) return OnlyFilms;
-        if (request.Films.Length > MostFilms) return $"A movie can be made from up to {MostFilms} films. Remove {request.Films.Length - MostFilms} and try again.";
-        // One clip for each film and nothing between them: the intro and outro are the only parts not filmed.
-        var films = request.Films.Length;
-        return Start("Writing the script", null, Host,
-            (job, ct) => WriteNowAsync(job, request, request.Topic, new EpisodeLength(films, films), structure, ct), goTo: "clips");
-    }
-
     /// <summary>
     /// Makes the whole video from the films in one go: each is watched and listened to, its best parts (or all of it)
     /// are kept and put in order (see <see cref="PlanCutAsync"/>), each part is given a voice-over that fits its length

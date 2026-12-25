@@ -73,10 +73,6 @@ public interface IScriptWriter
 
     Task<string> RewriteToLengthAsync(string dialogue, int targetWords, CancellationToken ct);
 
-    /// <summary>Writes an animated scene in code: a diagram, a chart or moving text, to run for the length asked.</summary>
-    /// <param name="failed">The scene written last time, when its code did not run; it is then written again with <paramref name="problem"/> in hand.</param>
-    Task<Scene> WriteSceneAsync(SceneRequest request, CancellationToken ct, Scene? failed = null, string? problem = null);
-
     /// <summary>Thinks of another picture for a clip whose picture the picture model declined to draw.</summary>
     Task<SaferPicture> RethinkPictureAsync(Clip clip, CancellationToken ct);
 

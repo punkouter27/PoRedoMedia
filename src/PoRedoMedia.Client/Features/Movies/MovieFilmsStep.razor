@@ -78,7 +78,7 @@
                 }
                 @* While a choice of several files uploads, the zone stays (it would close at the first clip and take the rest
                    of the files with it); it closes once they are all in. *@
-                <MediaPicker ValueChanged="AddFilm" Multiple="true" Camera="false" Accept=".mp4,.mov,.webm" BatchStarted="@(() => _adding = true)"
+                <MediaPicker ValueChanged="AddFilm" Multiple="true" Camera="false" VideoCamera="true" Accept=".mp4,.mov,.webm" BatchStarted="@(() => _adding = true)"
                              BatchDone="@(() => { _adding = false; Store.Notify(); })" />
             </div>
         }
@@ -133,14 +133,10 @@
                         </span>
                     </div>
                     <span class="mv-quiet">@(tooShort ? "Too short to narrate: plays its own sound" : row.OwnSound ? "Its own sound, no narrator" : "Narrated")@(config.Memes ? " · memes" : "")</span>
-                    @if (row.Listening is { } listening)
-                    {
-                        <span class="mv-quiet" aria-live="polite" title="This server has no speech model, so the speech model in your browser listens to the film, for its captions. Free.">@listening</span>
-                    }
                     @if (open)
                     {
                         <div class="mv-row">
-                            <RadzenSwitch Value="!row.OwnSound" Disabled="tooShort" Name="@($"mv-own-{row.Media.Id}")" Change="@(on => { row.OwnSound = !on; _ = HearAsync(row); })" />
+                            <RadzenSwitch Value="!row.OwnSound" Disabled="tooShort" Name="@($"mv-own-{row.Media.Id}")" Change="@(on => row.OwnSound = !on)" />
                             <RadzenLabel Text="AI narration" Component="@($"mv-own-{row.Media.Id}")"
                                          title="On (as every film starts): an AI narrator speaks over the film, fitted to its length, with the film's own sound turned down underneath. Off: the film plays with its own sound alone." />
                         </div>
@@ -164,10 +160,6 @@
             <MovieRoastOptions Voices="config.RoastVoices" Voice="@Store.RoastVoice" VoiceChanged="@(v => { Store.RoastVoice = v; Store.Notify(); })"
                                Mix="@Store.Mix" MixChanged="@(mix => { Store.Mix = mix; Store.CrudeRoast = mix.Crude; Store.Notify(); })" Defaults="@MemeMix.For(Store.Show)"
                                Narrator="@Store.Narrator" NarratorChanged="@(n => { Store.Narrator = n; Store.Notify(); })" Disabled="Store.IsWorking" IdPrefix="mv-films-roast" />
-            @if (Store.MixLearned)
-            {
-                <p class="mv-quiet">The sliders start where you usually set them, learned from the movies you make.</p>
-            }
         }
 
         <div class="mv-pinned">
@@ -177,12 +169,9 @@
                     <RadzenIcon Icon="arrow_upward" aria-hidden="true" />Add at least one video clip under Your video clips to continue.
                 </a>
             }
-            <RadzenButton Text="Just make it" Icon="auto_awesome" ButtonStyle="ButtonStyle.Primary"
-                          Disabled="@(_making || Store.IsWorking || !config.Ffmpeg || Store.FilmList.Count == 0)" IsBusy="_making" Click="JustMakeAsync" class="mv-wide"
-                          title="No settings: the films are watched and listened to, the app decides what kind of video they make, keeps their best parts, puts them in order, picks the narrator, roast and music, cuts on the beat, and looks the clips over before the final render. You are told what it costs first." />
-            <RadzenButton Text="Make the video from my films" Icon="movie" ButtonStyle="ButtonStyle.Secondary" Variant="Variant.Outlined"
+            <RadzenButton Text="Make movie" Icon="auto_awesome" ButtonStyle="ButtonStyle.Primary"
                           Disabled="@(_making || Store.IsWorking || !config.Ffmpeg || Store.FilmList.Count == 0 || TimeSpan.FromTicks(Store.FilmList.Sum(f => f.Length.Ticks)) > MaxMovie)" IsBusy="_making" Click="MakeAsync" class="mv-wide"
-                          title="Make the whole video from the films above in one go: each film is watched, given a voice-over that fits its length, put through Meme-ify, and the films are joined between the series' intro and outro, rendered and put in your Library. You are told what it does and costs first." />
+                          title="Makes the finished video from your clips: Auto picks the style, pace, music, narrator and roast; pick a specific kind above to customize them." />
         </div>
     </div>
 
@@ -225,7 +214,7 @@
             <div class="mv-empty">
                 <RadzenIcon Icon="movie_filter" aria-hidden="true" />
                 <strong>No movies yet.</strong>
-                <span>First upload at least one video clip under <em>Your video clips</em>, then press <em>Make the video from my films</em>. Movies you make are kept here to open again.</span>
+                <span>First upload at least one video clip under <em>Your video clips</em>, then press <em>Make movie</em>. Movies you make are kept here to open again.</span>
             </div>
         }
     </div>
@@ -293,33 +282,6 @@
         var film = new MovieFilm(media);
         Store.FilmList.Add(film);
         Store.Notify();
-        _ = HearAsync(film);
-    }
-
-    /// <summary>
-    /// For a server with no speech model: the speech model in this browser listens to a film that keeps its own sound,
-    /// so what is said in it becomes its captions and Meme-ify can time its jokes by it. Once for each film; free.
-    /// </summary>
-    private async Task HearAsync(MovieFilm film)
-    {
-        if (Store.Config?.ServerSpeech != false || !film.OwnSound || film.Heard || film.Listening is not null) return;
-        if (await Api.HeardAsync(film.Media.Id))
-        {
-            film.Heard = true;
-            return;
-        }
-        film.Listening = "Listening on your device…";
-        Store.Notify();
-        using var progress = DotNetObjectReference.Create(new BlobUploadService.ProgressSink(percent =>
-        {
-            film.Listening = percent >= 0 ? $"Getting the speech model ready: {percent}%" : "Listening on your device…";
-            Store.Notify();
-        }));
-        var lines = await JS.InvokeAsync<int>("poDeviceAi.transcribeMedia", film.Media.Url, film.Media.Id, progress);
-        (film.Listening, film.Heard) = (null, lines >= 0);
-        if (lines < 0)
-            Store.Warn($"What is said in “{film.Media.Title}” could not be heard on this device, so its captions are yours to type.");
-        Store.Notify();
     }
 
     private async Task WatchAsync(MovieFilm film)
@@ -348,11 +310,15 @@
 
     private async Task MakeAsync()
     {
-        if (_making || !Check()) return;
+        if (_making) return;
+        if (!Store.Auto && !Check()) return;
         _making = true;
         try
         {
-            await ConfirmAndMakeAsync();
+            if (Store.Auto)
+                await ConfirmAndJustMakeAsync();
+            else
+                await ConfirmAndMakeAsync();
         }
         finally
         {
@@ -371,8 +337,8 @@
         var named = string.IsNullOrWhiteSpace(Store.Title) ? "a title the AI picks" : $"“{Store.Title.Trim()}”";
         var plan = $"Makes episode #{Store.Number}, {named}. Watches your {(n == 1 ? "film" : $"{n} films")}, writes a voice-over for each that fits its length and records it over the film's own sound.{memes} Then it joins them between the series' intro and outro, renders the finished video and puts it in your Library. No pictures are drawn. You can stop it at any point, and render it again with other meme settings afterwards."
             + await MovieDialogs.RunsLeftAsync(Runs);
-        if (await MovieDialogs.ConfirmSpendAsync(Dialogs, Store, "Make the video from your films?", plan, "Make it", config.Memes ? n * config.MemePrice : 0))
-            await Store.StartMovieAsync(true);
+        if (await MovieDialogs.ConfirmSpendAsync(Dialogs, Store, "Make movie?", plan, "Make it", config.Memes ? n * config.MemePrice : 0))
+            await Store.StartMovieAsync();
     }
 
     private async Task PickKindAsync(string kind)
@@ -382,27 +348,18 @@
         else await Store.SetShowAsync(kind);
     }
 
-    /// <summary>"Just make it": no settings are asked for; the cost is still said first.</summary>
-    private async Task JustMakeAsync()
+    /// <summary>Auto mode: the films alone, and the app decides style, pace, music, narrator and roast.</summary>
+    private async Task ConfirmAndJustMakeAsync()
     {
-        if (_making) return;
-        _making = true;
-        try
-        {
-            var n = Store.FilmList.Count;
-            var config = Store.Config!;
-            // Best parts can make more clips than there are films: each is meme-ified, so the price is a range.
-            var most = Math.Min(config.MaxFilms, Math.Max(n, n * 3));
-            var memes = !config.Memes ? "" : $" Each kept moment goes through Meme-ify, about {MovieDialogs.Money(config.MemePrice)} each: {MovieDialogs.Money(n * config.MemePrice)} to {MovieDialogs.Money(most * config.MemePrice)} for {(n == 1 ? "this film" : $"these {n} films")}.";
-            var plan = $"Watches and listens to your {(n == 1 ? "film" : $"{n} films")}, decides what kind of video they make, keeps the best parts and puts them in order, chooses the narrator, roast and music, narrates the quiet parts and lets people who talk be heard, cuts on the beat, and looks the clips over before the final render.{memes} Episode #{Store.Number}. You can stop it at any point."
-                + await MovieDialogs.RunsLeftAsync(Runs);
-            if (await MovieDialogs.ConfirmSpendAsync(Dialogs, Store, "Just make it?", plan, "Make it", config.Memes ? n * config.MemePrice : 0))
-                await Store.StartMovieAsync(true, Store.JustMakeRequest());
-        }
-        finally
-        {
-            _making = false;
-        }
+        var n = Store.FilmList.Count;
+        var config = Store.Config!;
+        // Best parts can make more clips than there are films: each is meme-ified, so the price is a range.
+        var most = Math.Min(config.MaxFilms, Math.Max(n, n * 3));
+        var memes = !config.Memes ? "" : $" Each kept moment goes through Meme-ify, about {MovieDialogs.Money(config.MemePrice)} each: {MovieDialogs.Money(n * config.MemePrice)} to {MovieDialogs.Money(most * config.MemePrice)} for {(n == 1 ? "this film" : $"these {n} films")}.";
+        var plan = $"Watches and listens to your {(n == 1 ? "film" : $"{n} films")}, decides what kind of video they make, keeps the best parts and puts them in order, chooses the narrator, roast and music, narrates the quiet parts and lets people who talk be heard, cuts on the beat, and looks the clips over before the final render.{memes} Episode #{Store.Number}. You can stop it at any point."
+            + await MovieDialogs.RunsLeftAsync(Runs);
+        if (await MovieDialogs.ConfirmSpendAsync(Dialogs, Store, "Make movie?", plan, "Make it", config.Memes ? n * config.MemePrice : 0))
+            await Store.StartMovieAsync(Store.JustMakeRequest());
     }
 
     private async Task OpenAsync(MovieSummaryDto item)

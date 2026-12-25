@@ -22,6 +22,5 @@ public static class PoRedoMediaValidators
         registrar.Register<ComicRequest, ComicRequestValidator>();
         registrar.Register<MovieLessonRequest, MovieLessonRequestValidator>();
         registrar.Register<MovieUploadRequest, MovieUploadRequestValidator>();
-        registrar.Register<PublishRequest, PublishRequestValidator>();
     }
 }

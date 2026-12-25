@@ -1,16 +1,10 @@
 @page "/"
-@using PoRedoMedia.Client.Services.LocalAi
 @implements IDisposable
 @inject MediaApi Media
 @inject RunApi Runs
 @inject RunTracker Tracker
 @inject AppConfigService Config
-@inject SessionCostService Cost
-@inject TasteService Taste
-@inject LocalAiService LocalAi
 @inject AppSettings Settings
-@inject Shortcuts Keys
-@inject NotificationService Notifications
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 
@@ -53,20 +47,8 @@
                 else if (_source is not null)
                 {
                     <RadzenText TextStyle="TextStyle.H6" TagName="TagName.H2" class="rz-mt-0 rz-mb-2">What should happen to this @_source.Kind.ToString().ToLowerInvariant()?</RadzenText>
-                    @if (Settings[AppSettings.Recipes])
-                    {
-                        <RecipeBar Kind="_source.Kind" Functions="_functions" Options="_options" Applied="ApplyRecipe" />
-                    }
 
                     @* What to do on one side, how to do it on the other, once the screen is wide enough. *@
-                    @if (Suggestion is { } next)
-                    {
-                        @* The functions this user tends to run next, learned in this browser (Services/TasteService). *@
-                        <div class="create-suggest">
-                            <RadzenButton Icon="auto_awesome" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => OnFunctionsChanged(next))"
-                                          Text="@($"Your usual next: {string.Join(" then ", next.Select(FunctionStack.Label))}")" />
-                        </div>
-                    }
                     <div class="create-compose">
                         <div class="create-pick">
                             <FunctionPicker Kind="_source.Kind" Value="_functions" ValueChanged="OnFunctionsChanged" Available="_available" />
@@ -80,10 +62,6 @@
                         </div>
                     </div>
 
-                    @if (_localStatus is not null)
-                    {
-                        <RadzenText class="rz-mt-2 rz-mb-0" aria-live="polite">@_localStatus</RadzenText>
-                    }
                     @if (_problem is not null)
                     {
                         <RadzenAlert AlertStyle="AlertStyle.Danger" AllowClose="false" class="rz-mt-2 rz-mb-0">@_problem</RadzenAlert>
@@ -98,27 +76,16 @@
                             else
                             {
                                 <RadzenText class="rz-m-0"><strong>@_source.Title</strong> → @string.Join(", then ", _functions.Select(FunctionStack.Label))</RadzenText>
-                                @if (DeviceMayLook)
-                                {
-                                    @* Local first: with the model already in this browser, it describes the picture. *@
-                                    <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">
-                                        @(_deviceReady ? "The picture is described on this device, free; the server steps in if that fails." : "The picture is described by the server. Get the on-device model ready in Settings to do it here.")
-                                    </RadzenText>
-                                }
                                 @if (Settings[AppSettings.CostEstimates])
                                 {
                                     <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">
-                                        Estimated cost: $@(AiCatalog.EstimateCost(_functions, EstimateOptions, _pricing).ToString("0.00"))
+                                        Estimated cost: $@(AiCatalog.EstimateCost(_functions, _options, _pricing).ToString("0.00"))
                                     </RadzenText>
                                 }
                             }
                             @QuotaLine
                         </div>
-                        @if (_quota is { Unlimited: false } quota)
-                        {
-                            <QuotaDial Quota="quota" />
-                        }
-                        <RadzenButton Text="Run" Icon="play_arrow" IsBusy="_starting" Click="RunAsync" Disabled="@(!Runnable)" title="Run (R)" />
+                        <RadzenButton Text="Run" Icon="play_arrow" IsBusy="_starting" Click="RunAsync" Disabled="@(!Runnable)" />
                     </div>
                 }
             </RadzenCard>
@@ -142,32 +109,17 @@
     private Dictionary<string, string> _options = [];
     private IReadOnlyCollection<MediaFunction> _available = [];
     private AiPricingDto _pricing = new(0, 0, 0, 0, 0);
-    private string? _localStatus;
     private QuotaStatusDto? _quota;
     private TrackedRun? _run;
     private string? _problem;
     private bool _starting;
     private bool _opening;
-    private bool _deviceReady;
     private Guid? _openedSource;
     private Guid? _cancelling;
-    private IDisposable? _keys;
-
-    /// <summary>What to offer before anything is ticked: the user's likely next run, when the taste model is sure of it.</summary>
-    private IReadOnlyList<MediaFunction>? Suggestion =>
-        _source is not null && _functions.Count == 0 ? Taste.SuggestNext(_source.Kind, _available) : null;
 
     private int Step => _run is not null ? 3 : _source is not null ? 2 : 1;
 
     private bool Runnable => _source is not null && _run is null && _functions.Count > 0 && !_starting && _quota is not { Unlimited: false, Remaining: 0 };
-
-    /// <summary>On-device AI is on and the ticked functions have the picture described.</summary>
-    private bool DeviceMayLook => Settings[AppSettings.OnDeviceAi] && AiCatalog.LooksAtPicture(_functions, _options);
-
-    /// <summary>The options as the run will likely go, for the estimate: free vision when the device will look.</summary>
-    private Dictionary<string, string> EstimateOptions => DeviceMayLook && _deviceReady
-        ? new(_options) { [RunOptions.VisionModel] = AiCatalog.BrowserVision }
-        : _options;
 
     private RenderFragment? QuotaLine => _quota is { Unlimited: false }
         ? @<RadzenText TextStyle="TextStyle.Caption" class="rz-m-0 create-quota">@_quota.Remaining of @_quota.Limit runs left today. A run costs one.</RadzenText>
@@ -177,15 +129,12 @@
     {
         Tracker.Changed += OnRunChanged;
         Tracker.Finished += OnRunFinished;
-        _keys = Keys.Register(OnKeyAsync);
+        Settings.Changed += OnSettingsChanged;
 
         var config = await Config.GetAsync();
         _available = config?.AvailableFunctions ?? [];
         _pricing = config?.Pricing ?? _pricing;
         _quota = await Runs.GetQuotaAsync();
-        await Taste.LoadAsync();
-        if (Settings[AppSettings.OnDeviceAi])
-            _deviceReady = await LocalAi.IsVisionReadyAsync();
     }
 
     // The address decides what the page shows, so back, forward and refresh all land where they were.
@@ -261,13 +210,6 @@
 
     private void OnFunctionsChanged(IReadOnlyList<MediaFunction> functions) => (_functions, _problem) = (functions, null);
 
-    private void ApplyRecipe(RunRequest recipe)
-    {
-        _functions = FunctionStack.InRunOrder(recipe.Functions.Where(_available.Contains));
-        _options = new(recipe.Options ?? []);
-        _problem = null;
-    }
-
     private async Task RunAsync()
     {
         if (_starting)
@@ -287,10 +229,7 @@
         {
             // Asked here, on the click that starts something worth being told about.
             await JS.InvokeVoidAsync("poMedia.askNotify");
-            if (DeviceMayLook && await LocalAi.IsVisionReadyAsync())
-                await DescribeOnDeviceAsync();
 
-            var estimate = AiCatalog.EstimateCost(_functions, _options, _pricing);
             // Options of functions that were ticked and then unticked stay in the form; they are not sent.
             var sent = _options
                 .Where(o => o.Key.StartsWith("Vision.", StringComparison.Ordinal) || o.Key.StartsWith("Video.", StringComparison.Ordinal)
@@ -300,10 +239,6 @@
             _problem = problem;
             if (started is null)
                 return;
-
-            Cost.Add(estimate);
-            await Taste.RecordRunAsync(_functions);
-            await JS.InvokeVoidAsync("poSfx.play", "start");
 
             _run = Tracker.Track(started);
             // The run is in the address from here on: a refresh, or the tray, comes back to it.
@@ -315,57 +250,9 @@
         }
     }
 
-    /// <summary>
-    /// Local first: the on-device model describes the picked picture and the run carries what it
-    /// wrote, so the server never looks (and nothing is charged for looking). When the device
-    /// fails, the run goes ahead with the server looking instead, and says so.
-    /// </summary>
-    private async Task DescribeOnDeviceAsync()
-    {
-        try
-        {
-            _localStatus = "Looking at the picture on your device…";
-            StateHasChanged();
-            var image = await Media.GetBytesAsync(_source!.Url);
-            var outcome = await LocalAi.DescribeImageAsync(image, prompt: null, new Progress<LocalInferenceStatus>(status =>
-            {
-                _localStatus = status.LoadPercent is { } percent ? $"Getting the on-device model ready: {percent}%" : "Looking at the picture on your device…";
-                InvokeAsync(StateHasChanged);
-            }));
-            _options[RunOptions.VisionModel] = AiCatalog.BrowserVision;
-            _options[RunOptions.VisionDescription] = outcome.Text;
-        }
-        catch (Exception ex) when (ex is LocalInferenceException or HttpRequestException)
-        {
-            var why = ex is LocalInferenceException local ? LocalAiErrorClassifier.Describe(local.Failure) : "The picture could not be fetched for it.";
-            Notifications.Notify(NotificationSeverity.Info, "The server looks at this one", $"The on-device model did not finish. {why}", 8000);
-        }
-        finally
-        {
-            _localStatus = null;
-        }
-    }
-
-    /// <summary>Create's keys, from the app's one listener: U chooses a file, R runs. False for a key it leaves to the app.</summary>
-    private async Task<bool> OnKeyAsync(string key)
-    {
-        switch (key)
-        {
-            case "u" or "U" when Step == 1 && !_opening:
-                return await JS.InvokeAsync<bool>("poMedia.chooseFile");
-            case "r" or "R" when Runnable:
-                await RunAsync();
-                StateHasChanged();
-                return true;
-            case "r" or "R":
-                // Not runnable here: nothing to do, and nothing for the app to do either.
-                return true;
-            default:
-                return false;
-        }
-    }
-
     private void OnRunChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnSettingsChanged() => InvokeAsync(StateHasChanged);
 
     private void OnRunFinished(TrackedRun run) => InvokeAsync(async () =>
     {
@@ -390,6 +277,6 @@
     {
         Tracker.Changed -= OnRunChanged;
         Tracker.Finished -= OnRunFinished;
-        _keys?.Dispose();
+        Settings.Changed -= OnSettingsChanged;
     }
 }

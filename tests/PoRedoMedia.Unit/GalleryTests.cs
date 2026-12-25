@@ -28,7 +28,7 @@ public sealed class GalleryTests
             ("All", "", 3), ("Video", "", 1), ("All", "BEACH", 1), ("Image", "party", 0), ("All", "rhyme", 1),
         })
         {
-            Assert.Equal(expected, Gallery.Filter(items, kind, search).Count());
+            Assert.Equal(expected, Library.Filter(items, kind, search).Count());
         }
     }
 
@@ -50,9 +50,8 @@ public sealed class GalleryTests
         ctx.Services.AddScoped(services => new RunApi(
             new HttpClient(new StubHandler("[]")) { BaseAddress = new Uri("http://app/") }, services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>()));
         ctx.Services.AddScoped<RunTracker>();
-        ctx.Services.AddScoped<Shortcuts>();
 
-        var cut = ctx.Render<Gallery>();
+        var cut = ctx.Render<Library>();
 
         cut.WaitForAssertion(() =>
         {

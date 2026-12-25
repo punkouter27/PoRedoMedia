@@ -17,11 +17,7 @@
     <header class="mv-head">
         <div class="mv-title">
             <h1 class="mv-name">Create Movie</h1>
-            <span class="mv-meta">Add your films and press Make: each is narrated, given memes and a roast, and joined between your channel's intro and outro.</span>
-        </div>
-        <div class="mv-tools" role="toolbar" aria-label="Create Movie">
-            <RadzenButton Icon="settings" Variant="Variant.Text" Click="@(() => _settings = !_settings)"
-                          title="Settings: picture quality, the monthly budget and what has been spent, and advanced controls. Changes are kept for next time." aria-label="Movie settings" />
+            <span class="mv-meta">Add your films and press Make movie: each is narrated, given memes and a roast, and joined between your channel's intro and outro.</span>
         </div>
     </header>
 
@@ -112,25 +108,14 @@
         }
     </div>
 
-    @if (_settings)
-    {
-        <MovieSettingsPanel Close="@(() => _settings = false)" />
-    }
-
 </div>
 </PageBoundary>
 
 @code {
     private DotNetObjectReference<CreateMovie>? _self;
-    private bool _settings;
     private bool _branding;
     private bool _renaming;
     private string _title = "";
-
-    /// <summary>Set by the server when a YouTube or TikTok sign-in comes back (Features/Publishing).</summary>
-    [SupplyParameterFromQuery] public string? Connected { get; set; }
-
-    [SupplyParameterFromQuery] public string? ConnectError { get; set; }
 
     /// <summary>A Library video to add to the films: sent by the Library's "Make a movie", or by Create, which takes photos only.</summary>
     [SupplyParameterFromQuery] public Guid? Film { get; set; }
@@ -139,10 +124,6 @@
     {
         Store.Changed += OnChanged;
         await Store.StartAsync();
-        if (ConnectError is { Length: > 0 } problem)
-            Store.Say(null, problem);
-        else if (Connected is { Length: > 0 } site)
-            Store.Say($"{site} is connected. Use Upload to YouTube under the finished video to send it there.");
     }
 
     private void OnChanged() => InvokeAsync(StateHasChanged);

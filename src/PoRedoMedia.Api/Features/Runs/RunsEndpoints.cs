@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
-using PoRedoMedia.Shared.Enums;
 using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.Api.Features.Runs;
@@ -26,8 +25,7 @@ public static class RunsEndpoints
     /// </summary>
     private static async Task<Results<Accepted<RunDto>, NotFound, ValidationProblem, ProblemHttpResult>> StartAsync(
         RunRequest request, ClaimsPrincipal user, IMediaRepository media, IRunRepository runs,
-        RunDispatcher dispatcher, RunExecutor executor, IRenderQuota quota,
-        Features.MemeCaption.MemeTemplateService templates, CancellationToken ct)
+        RunDispatcher dispatcher, RunExecutor executor, IRenderQuota quota, CancellationToken ct)
     {
         var owner = UserId.From(user);
         var source = await media.GetAsync(owner, MediaId.From(request.SourceId), ct);
@@ -46,10 +44,7 @@ public static class RunsEndpoints
             return Invalid.Field(nameof(RunRequest.Options), "The options are too large.");
 
         // Anything a step would refuse on sight is refused here, while it still costs nothing.
-        var missing = FunctionStack.MissingOption(functions, options)
-            ?? (functions.Contains(MediaFunction.MemeCaption) && options.GetValueOrDefault(RunOptions.MemeMode) == RunOptions.MemeModeTemplate
-                ? templates.Problem(options)
-                : null);
+        var missing = FunctionStack.MissingOption(functions, options);
         if (missing is not null)
             return Invalid.Field(nameof(RunRequest.Options), missing);
 

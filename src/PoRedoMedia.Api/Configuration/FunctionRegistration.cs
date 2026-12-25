@@ -23,7 +23,6 @@ public static class FunctionRegistration
         services.AddSingleton<AiMeter>();
         services.AddSingleton<AiReadStore>();
         services.AddTransient<AiMeterHandler>();
-        services.AddSingleton<MemeTemplateService>();
         services.AddSingleton<BulkPromptRepository>();
         services.AddHybridCache();
         // Google calls can be slow and occasionally fail; retry them, but never retry a timeout.

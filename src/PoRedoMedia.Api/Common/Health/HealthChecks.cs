@@ -28,11 +28,7 @@ public static class HealthChecks
             ["key-vault"] = ("service", "Key Vault", "Where the deployed app's keys are kept; read at startup."),
             ["sign-in"] = ("service", "Microsoft sign-in", "Signs people in with their Microsoft account."),
             ["app-insights"] = ("service", "Application Insights", "Collects errors and timings from the server, when it is set up."),
-            ["pexels"] = ("service", "Pexels stock photos", "Stock photographs for Create Movie, when it is set up."),
-            ["wikimedia"] = ("service", "Wikimedia Commons", "Free public-domain stock photo fallback for Create Movie."),
-            ["tenor"] = ("service", "Tenor reaction GIFs", "Reaction GIFs for Create Movie, when it is set up."),
-            ["youtube"] = ("service", "YouTube publishing", "Publishes finished movies to a connected YouTube channel."),
-            ["tiktok"] = ("service", "TikTok publishing", "Sends finished movies to a connected TikTok account."),
+            ["youtube"] = ("service", "YouTube publishing", "Uploads finished movies to YouTube via per-upload Google sign-in."),
         };
 
     public static IServiceCollection AddPoHealthChecks(this IServiceCollection services)
@@ -52,11 +48,7 @@ public static class HealthChecks
             .AddCheck<KeyVaultHealthCheck>("key-vault", HealthStatus.Degraded, timeout: quick)
             .AddCheck<SignInHealthCheck>("sign-in", HealthStatus.Degraded, timeout: quick)
             .AddCheck<AppInsightsHealthCheck>("app-insights", HealthStatus.Degraded, timeout: quick)
-            .AddCheck<PexelsHealthCheck>("pexels", HealthStatus.Degraded, timeout: quick)
-            .AddCheck<WikimediaHealthCheck>("wikimedia", HealthStatus.Degraded, timeout: quick)
-            .AddCheck<TenorHealthCheck>("tenor", HealthStatus.Degraded, timeout: quick)
-            .AddTypeActivatedCheck<PublishingHealthCheck>("youtube", HealthStatus.Degraded, [], quick, args: [PoRedoMedia.Api.Features.Publishing.Platform.YouTube])
-            .AddTypeActivatedCheck<PublishingHealthCheck>("tiktok", HealthStatus.Degraded, [], quick, args: [PoRedoMedia.Api.Features.Publishing.Platform.TikTok]);
+            .AddCheck<YouTubeHealthCheck>("youtube", HealthStatus.Degraded, timeout: quick);
         return services;
     }
 }
@@ -114,23 +106,16 @@ public sealed class FFmpegHealthCheck(FFmpegProcess ffmpeg) : IHealthCheck
 }
 
 /// <summary>
-/// A publishing site: with its app keys set, its sign-in server is reached (each user connects their own account from
-/// the Publish dialog, so nothing is uploaded here). The stand-in publishers (Test) are not called.
+/// YouTube upload: when YouTube OAuth client credentials are configured, checks that Google's OAuth server answers.
 /// </summary>
-public sealed class PublishingHealthCheck(PoRedoMedia.Api.Features.Publishing.IYouTubePublisher youTube, PoRedoMedia.Api.Features.Publishing.ITikTokPublisher tikTok,
-    IHttpClientFactory http, PoRedoMedia.Api.Features.Publishing.Platform platform) : IHealthCheck
+public sealed class YouTubeHealthCheck(MovieEngine engine, IHttpClientFactory http) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        var youTubeSite = platform == PoRedoMedia.Api.Features.Publishing.Platform.YouTube;
-        object publisher = youTubeSite ? youTube : tikTok;
-        if (!(youTubeSite ? youTube.Configured : tikTok.Configured))
-            return ServiceProbe.Off("Not set up here, so Publish does not offer it.");
-        if (publisher is PoRedoMedia.Api.Features.Publishing.FakeYouTubePublisher or PoRedoMedia.Api.Features.Publishing.FakeTikTokPublisher)
-            return HealthCheckResult.Healthy("Stand-in publisher in use; nothing leaves this server.");
+        if (!engine.YouTubeAvailable)
+            return ServiceProbe.Off("Not set up here, so Upload to YouTube is not offered.");
 
-        var url = new Uri(youTubeSite ? "https://oauth2.googleapis.com/" : "https://open.tiktokapis.com/");
-        var result = await ServiceProbe.GetAsync(http, context, url, null, anyAnswerIsHealthy: true, cancellationToken);
-        return result.Status == HealthStatus.Healthy ? HealthCheckResult.Healthy("Configured and reachable; each user connects their own account.") : result;
+        var result = await ServiceProbe.GetAsync(http, context, new Uri("https://oauth2.googleapis.com/"), null, anyAnswerIsHealthy: true, cancellationToken);
+        return result.Status == HealthStatus.Healthy ? HealthCheckResult.Healthy("Configured and reachable.") : result;
     }
 }

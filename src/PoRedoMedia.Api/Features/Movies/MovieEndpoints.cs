@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using FluentValidation;
-using PoRedoMedia.Api.Features.Publishing;
 using PoRedoMedia.Movie.Library;
 using PoRedoMedia.Movie.Pictures;
 using PoRedoMedia.Movie.Script;
@@ -15,9 +14,6 @@ namespace PoRedoMedia.Api.Features.Movies;
 /// </summary>
 public static class MovieEndpoints
 {
-    private const long MaxPictureBytes = 10L * 1024 * 1024;
-    private const long MaxSoundBytes = 25L * 1024 * 1024; // under the server's own limit on a request
-
     public static IServiceCollection AddMovies(this IServiceCollection services)
     {
         services.AddHttpClient(MovieAi.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(5));
@@ -64,16 +60,6 @@ public static class MovieEndpoints
         group.MapGet("/kit/{show}", (Show show, ClaimsPrincipal user, MovieStudios studios) => studios.For(UserId.From(user)).Kit(show));
         group.MapPut("/kit/{show}", (Show show, MovieKitUpdate update, ClaimsPrincipal user, MovieStudios studios) =>
             studios.For(UserId.From(user)).SaveKit(show, update) is { } problem ? Refused(problem) : Results.Ok(studios.For(UserId.From(user)).Kit(show)));
-
-        group.MapPost("/kit/{show}/files/{role}", async (Show show, string role, string name, HttpRequest request, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
-        {
-            if (MovieStudio.Accepts(role, name) is { } refusal) return Refused(refusal);
-            var studio = studios.For(UserId.From(user));
-            return await ReceiveAsync(request, name, role is "logo" or "mascot" ? MaxPictureBytes : MaxSoundBytes, file =>
-                studio.SetKitFile(show, role, file) is { } problem ? Refused(problem) : Results.Ok(studio.Kit(show)), ct);
-        });
-        group.MapDelete("/kit/{show}/files/{role}", (Show show, string role, ClaimsPrincipal user, MovieStudios studios) =>
-            studios.For(UserId.From(user)).SetKitFile(show, role, null) is { } problem ? Refused(problem) : Results.Ok(studios.For(UserId.From(user)).Kit(show)));
         group.MapGet("/kit/{show}/files/{name}", (Show show, string name, ClaimsPrincipal user, MovieStudios studios) =>
             Served(studios.For(UserId.From(user)).KitFile(show, name)));
 
@@ -82,41 +68,6 @@ public static class MovieEndpoints
             Drawn(studios.For(UserId.From(user)), studio => studio.BookendStillAsync(show, outro != true, number, ct)));
         group.MapPost("/kit/{show}/video", (Show show, bool? outro, int? number, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
             Drawn(studios.For(UserId.From(user)), studio => studio.BookendVideoAsync(show, outro != true, number, ct)));
-        group.MapPost("/kit/{show}/sound", (Show show, bool? outro, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
-            Drawn(studios.For(UserId.From(user)), studio => studio.BookendSoundAsync(show, outro != true, ct)));
-
-        group.MapGet("/kit/{show}/candidates/estimate", (Show show, bool? logos, ClaimsPrincipal user, MovieStudios studios) =>
-            studios.For(UserId.From(user)).CandidatesEstimate(show, logos != false));
-        group.MapPost("/kit/{show}/candidates", async (Show show, bool? logos, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
-        {
-            var (urls, problem) = await studios.For(UserId.From(user)).CandidatesAsync(show, logos != false, ct);
-            return problem is null ? Results.Ok(urls) : Refused(problem);
-        });
-        group.MapPost("/kit/{show}/logo", (Show show, string token, ClaimsPrincipal user, MovieStudios studios) =>
-        {
-            var studio = studios.For(UserId.From(user));
-            return studio.TempFile(token) is not { } file ? Refused("That design is no longer there. Make them again.")
-                : studio.SetKitFile(show, "logo", file) is { } problem ? Refused(problem) : Results.Ok(studio.Kit(show));
-        });
-        group.MapPost("/kit/{show}/host", (Show show, string token, ClaimsPrincipal user, MovieStudios studios) =>
-        {
-            var studio = studios.For(UserId.From(user));
-            if (studio.TempFile(token) is not { } file) return Refused("That design is no longer there. Make them again.");
-            studio.LockHost(file);
-            return Results.Ok(studio.Kit(show));
-        });
-        group.MapPost("/kit/{show}/host/upload", async (Show show, string name, HttpRequest request, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
-        {
-            if (MovieStudio.Accepts("host", name) is { } refusal) return Refused(refusal);
-            var studio = studios.For(UserId.From(user));
-            return await ReceiveAsync(request, name, MaxPictureBytes, file =>
-            {
-                studio.LockHost(file);
-                return Results.Ok(studio.Kit(show));
-            }, ct);
-        });
-        group.MapPost("/kit/{show}/host-as-mascot", (Show show, ClaimsPrincipal user, MovieStudios studios) =>
-            studios.For(UserId.From(user)).UseHostAsMascot(show) is { } problem ? Refused(problem) : Results.Ok(studios.For(UserId.From(user)).Kit(show)));
     }
 
     // ---- Starting a movie ----
@@ -127,8 +78,6 @@ public static class MovieEndpoints
             await media.GetAsync(UserId.From(user), MediaId.From(mediaId), ct) is null ? Results.NotFound() : Results.Ok(await studios.For(UserId.From(user)).HeardAsync(mediaId, ct)));
         group.MapPost("/films/watch", async (Show show, MovieFilmDto film, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
             await studios.For(UserId.From(user)).SuggestNoteAsync(film, show, ct));
-        group.MapPost("/write", (MovieLessonRequest request, IValidator<MovieLessonRequest> rules, ClaimsPrincipal user, MovieStudios studios) =>
-            Invalid.Check(rules.Validate(request, Limits)) ?? Started(studios.For(UserId.From(user)).WriteScript(request)));
         group.MapPost("/make", async (MovieLessonRequest request, IValidator<MovieLessonRequest> rules, ClaimsPrincipal user, MovieStudios studios) =>
             Invalid.Check(rules.Validate(request, Limits)) ?? Started(await studios.For(UserId.From(user)).MakeFromFilmsAsync(request)));
     }
@@ -179,14 +128,6 @@ public static class MovieEndpoints
             studios.For(UserId.From(user)) is var studio && studio.Open(id) is { } open ? Results.Ok(studio.MemeEstimate(open)) : Results.NotFound());
         group.MapPost("/{id}/render", (string id, string? preset, ClaimsPrincipal user, MovieStudios studios) =>
             WithAsync(studios, user, id, async (studio, open) => (await studio.RenderAsync(open, preset), null)));
-        // Publish to YouTube and TikTok in one go (Features/Publishing): checked by the dialog's own rules, then a job.
-        group.MapPost("/{id}/publish", async (string id, PublishRequest request, IValidator<PublishRequest> rules, ClaimsPrincipal user, MovieStudios studios,
-            IYouTubePublisher youTube, ITikTokPublisher tikTok, PlatformTokenStore tokens, CancellationToken ct) =>
-        {
-            var status = await PublishingEndpoints.StatusAsync(UserId.From(user), youTube, tikTok, tokens, ct);
-            return Invalid.Check(rules.Validate(request, status))
-                ?? With(studios, user, id, (studio, open) => (studio.Publish(open, request, new Publishers(youTube, tikTok, tokens)), null));
-        });
         group.MapPost("/{id}/package", (string id, ClaimsPrincipal user, MovieStudios studios) => With(studios, user, id, (studio, open) => (studio.MakePackage(open), null)));
         group.MapPost("/{id}/thumbnails", (string id, ClaimsPrincipal user, MovieStudios studios) => With(studios, user, id, (studio, open) => (studio.MakeThumbnails(open), null)));
         group.MapPost("/{id}/thumbnail", (string id, int index, ClaimsPrincipal user, MovieStudios studios) =>
@@ -320,36 +261,6 @@ public static class MovieEndpoints
         catch (Exception e) when (e is not OperationCanceledException)
         {
             return Refused(MovieStudio.Plain(e));
-        }
-    }
-
-    /// <summary>
-    /// Takes a file sent as the request's body into a working file, no larger than <paramref name="most"/>, hands it
-    /// to <paramref name="use"/> and removes it. The file's name is only ever used for its type.
-    /// </summary>
-    private static async Task<IResult> ReceiveAsync(HttpRequest request, string name, long most, Func<string, IResult> use, CancellationToken ct)
-    {
-        if (request.ContentLength > most) return Refused($"That file is too large: {most / (1024 * 1024)} MB at most.");
-        var scratch = Files.NewScratchFile(Path.GetExtension(name).ToLowerInvariant());
-        try
-        {
-            await using (var file = File.Create(scratch))
-            {
-                var buffer = new byte[81920];
-                long total = 0;
-                int read;
-                while ((read = await request.Body.ReadAsync(buffer, ct)) > 0)
-                {
-                    if ((total += read) > most) return Refused($"That file is too large: {most / (1024 * 1024)} MB at most.");
-                    await file.WriteAsync(buffer.AsMemory(0, read), ct);
-                }
-                if (total == 0) return Refused("The file is empty.");
-            }
-            return use(scratch);
-        }
-        finally
-        {
-            File.Delete(scratch);
         }
     }
 

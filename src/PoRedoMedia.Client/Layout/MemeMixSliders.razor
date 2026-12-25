@@ -3,7 +3,6 @@
    shown: what the roast picks on, turn-taking, style, chaos, laugh track and the narrator's voice. Used by Create (Meme-ify and Insult roast), Create Movie and Comic-ify (Comic hides what a comic has no use for). The finer levels
    (sound volume, famous sounds, caption size and place, pace) keep whatever the mix holds, its defaults unless set
    elsewhere. Everything starts at its default every time; nothing is remembered. *@
-@inject IJSRuntime JS
 <div class="mv-mix" role="group" aria-label="How much Meme-ify adds">
     <RadzenSelectBar TValue="string" Value="@_preset" Change="ApplyPresetAsync" Size="ButtonSize.ExtraSmall" Disabled="Disabled" aria-label="Quick comedy vibes" class="rz-mb-2">
         <Items>
@@ -27,7 +26,7 @@
 
     <RadzenAccordion class="rz-mt-1">
         <Items>
-            <RadzenAccordionItem Text="Fine-tune mix" Icon="tune" Selected="true">
+            <RadzenAccordionItem Text="Fine-tune mix" Icon="tune" Selected="false">
                 <div class="mv-mix-panel" id="@($"{IdPrefix}-panel")">
             @if (Roast && !Comic)
             {
@@ -89,12 +88,8 @@
                 </div>
             }
 
-            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
-                <RadzenButton Text="Preview 3D mix" Icon="spatial_audio" Variant="Variant.Outlined" Size="ButtonSize.Small" Disabled="Disabled" Click="PreviewMixAsync"
-                              title="Hear a 3D spatialized preview of your roast and meme sound balance" />
-                <RadzenButton Text="Back to defaults" Icon="restart_alt" Variant="Variant.Text" Size="ButtonSize.Small" Disabled="Disabled" Click="ResetAsync" class="mv-mix-reset"
-                              title="Put every setting back to how it starts" />
-            </RadzenStack>
+            <RadzenButton Text="Back to defaults" Icon="restart_alt" Variant="Variant.Text" Size="ButtonSize.Small" Disabled="Disabled" Click="ResetAsync" class="mv-mix-reset"
+                          title="Put every setting back to how it starts" />
         </div>
             </RadzenAccordionItem>
         </Items>
@@ -132,8 +127,6 @@
         await Set(next);
     }
 
-    private Task PreviewMixAsync() =>
-        JS.InvokeVoidAsync("poAudioMix.previewMix", Mix.RoastLevel, Mix.MemeLevel, Roast && !RoastOff).AsTask();
     [Parameter] public bool Memes { get; set; } = true;
 
     /// <summary>Show the style picker (Create has its own, beside Meme-ify).</summary>

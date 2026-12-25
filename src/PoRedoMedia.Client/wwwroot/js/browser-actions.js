@@ -181,16 +181,13 @@ window.poMedia = {
         const over = (e) => {
             e.preventDefault();
             zone.classList.add('dragging');
-            window.poBackdrop?.pulse(1);
         };
         const leave = () => {
             zone.classList.remove('dragging');
-            window.poBackdrop?.pulse(0);
         };
         const drop = (e) => {
             e.preventDefault();
             zone.classList.remove('dragging');
-            window.poBackdrop?.pulse(0);
             const files = [...(e.dataTransfer ? e.dataTransfer.files : [])];
             // Disabled means an upload is going. The upload reads the input's file as it goes, so
             // swapping it now would analyse the new file under the first one's name.
@@ -240,10 +237,23 @@ window.poMedia = {
         return Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     },
 
-    async startCamera(video) {
+    canRecordVideo() {
+        return Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+    },
+
+    async startCamera(video, withAudio = false) {
         try {
             video.muted = true;
-            video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+            if (withAudio) {
+                try {
+                    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
+                } catch {
+                    // Fall back to video-only when no mic is present or microphone access is denied.
+                    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+                }
+            } else {
+                video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+            }
             await video.play();
             return true;
         } catch {
@@ -253,8 +263,60 @@ window.poMedia = {
 
     stopCamera(video) {
         if (!video) return;
+        const rec = video._poRecorder;
+        if (rec) {
+            rec.cancelled = true;
+            clearTimeout(rec.timer);
+            delete video._poRecorder;
+            if (rec.recorder.state !== 'inactive') {
+                try { rec.recorder.stop(); } catch { }
+            }
+        }
         (video.srcObject ? video.srcObject.getTracks() : []).forEach((track) => track.stop());
         video.srcObject = null;
+    },
+
+    startRecording(video, input, maxSeconds = 120) {
+        if (!video || !video.srcObject || !window.MediaRecorder) return false;
+        const preferred = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+        const mimeType = preferred.find((t) => MediaRecorder.isTypeSupported(t));
+        const recorder = new MediaRecorder(video.srcObject, mimeType ? { mimeType } : undefined);
+        const chunks = [];
+        const state = { recorder, cancelled: false, timer: null };
+        video._poRecorder = state;
+
+        recorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+        recorder.onstop = () => {
+            clearTimeout(state.timer);
+            if (video._poRecorder === state) delete video._poRecorder;
+            const cancelled = state.cancelled;
+            window.poMedia.stopCamera(video);
+            if (!cancelled && chunks.length > 0 && input && !input.disabled) {
+                const type = recorder.mimeType || mimeType || 'video/webm';
+                const ext = type.startsWith('video/mp4') ? '.mp4' : '.webm';
+                const blob = new Blob(chunks, { type });
+                window.poMedia.setFile(input, new File([blob], `webcam-${Date.now()}${ext}`, { type: blob.type }));
+            }
+        };
+
+        state.timer = setTimeout(() => window.poMedia.stopRecording(video, false), Math.max(1, maxSeconds) * 1000);
+        recorder.start(250);
+        return true;
+    },
+
+    stopRecording(video, cancel = false) {
+        const state = video && video._poRecorder;
+        if (state) {
+            clearTimeout(state.timer);
+            state.cancelled = Boolean(cancel);
+            if (state.recorder.state !== 'inactive') {
+                state.recorder.stop();
+                return;
+            }
+        }
+        window.poMedia.stopCamera(video);
     },
 
     // Takes the current camera frame as a JPEG file and hands it to the picker's input.
@@ -281,14 +343,6 @@ window.poMedia = {
         document.body.appendChild(a);
         a.click();
         a.remove();
-    },
-
-    // Several downloads, spaced out: a browser drops downloads started in the same instant.
-    async downloadMany(urls) {
-        for (const url of urls) {
-            window.poMedia.download(url);
-            await new Promise((resolve) => setTimeout(resolve, 600));
-        }
     },
 
     copyText(text) {
@@ -334,16 +388,7 @@ window.poMedia = {
         document.addEventListener('visibilitychange', stop);
     },
 
-    // One shared player for the sound library: starting a sound stops the one before it.
-    playSound(audio, url) {
-        if (!audio) return;
-        if (!audio.paused && audio.dataset.url === url) { audio.pause(); return; }
-        audio.dataset.url = url;
-        audio.src = url;
-        audio.play().catch(() => { });
-    },
-
-    // Small things remembered in this browser: sound, last options, recipes.
+    // Small things remembered in this browser.
     read(key) {
         try { return localStorage.getItem(key); } catch { return null; }
     },
@@ -355,68 +400,11 @@ window.poMedia = {
         } catch { /* private mode: nothing is remembered */ }
     },
 
-    // Every 'po.' key this browser keeps, as JSON: what PreferenceSync sends to the account.
-    readAll() {
-        const all = {};
-        try {
-            for (let i = 0; i < localStorage.length; i++) {
-                const key = localStorage.key(i);
-                if (key && key.startsWith('poredomedia:')) all[key] = localStorage.getItem(key);
-            }
-        } catch { /* private mode: nothing is remembered */ }
-        return JSON.stringify(all);
-    },
-
-    // The app's one keyboard listener (Shared/ShortcutKeys.razor attaches it once, from the layout).
-    // Keys typed into a field, held with a modifier, or pressed while a modal dialog is open are
-    // left alone. '/' focuses the page's search here; every other key goes to .NET, which hands it
-    // to the page that asked for it or to the app-wide keys (U, ?).
-    attachKeys(target) {
-        window.poMedia.detachKeys();
-        const keys = ['/', '?', 'u', 'U', 'r', 'R', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Delete', 'p', 'P', 'c', 'C', 'Enter', 'Escape'];
-        const handler = (e) => {
-            const tag = (e.target.tagName || '').toLowerCase();
-            // Radzen's sliders, dropdowns and the like are not inputs but use these keys themselves.
-            const widget = Boolean(e.target.closest && e.target.closest('[role=slider], [role=spinbutton], [role=combobox], [role=listbox], [role=textbox], [role=radiogroup]'));
-            const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable || widget;
-            if (typing || e.ctrlKey || e.metaKey || e.altKey || !keys.includes(e.key)) return;
-            // A modal dialog owns the keyboard; a side drawer (Runs, a Library item) does not.
-            if (document.querySelector('.rz-dialog:not(.rz-dialog-side)')) return;
-            // The grid's keys belong to the grid and the open item: on a video player, a list or a
-            // menu they are that control's own. The app-wide keys work from anywhere.
-            const onGrid = e.target === document.body
-                || Boolean(e.target.closest && e.target.closest('.gallery-card, .po-media-drawer'));
-            const anywhere = ['/', '?', 'u', 'U', 'r', 'R', 'Escape'].includes(e.key);
-            if (!onGrid && !anywhere) return;
-            // Enter on a button or a link is that control's own.
-            if (e.key === 'Enter' && (tag === 'button' || tag === 'a')) return;
-            if (e.key === '/') {
-                const search = document.querySelector('[data-po-search] input, input[data-po-search]');
-                if (search) { e.preventDefault(); search.focus(); }
-                return;
-            }
-            e.preventDefault();
-            target.invokeMethodAsync('OnKey', e.key);
-        };
-        document.addEventListener('keydown', handler);
-        window.poMedia._keys = handler;
-    },
-
-    detachKeys() {
-        if (window.poMedia._keys) document.removeEventListener('keydown', window.poMedia._keys);
-        window.poMedia._keys = null;
-    },
-
-    // Opens the file chooser of the first file picker on the page ('U' on Create).
-    chooseFile() {
-        const input = document.querySelector('.picker-drop input[type=file]');
-        if (!input || input.disabled) return false;
-        input.click();
-        return true;
-    },
-
-    scrollIntoView(selector) {
-        document.querySelector(selector)?.scrollIntoView({ block: 'nearest' });
+    applyFx() {
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const on = window.poMedia.read('poredomedia:fx') !== 'off' && !reduced;
+        document.documentElement.classList.toggle('po-fx', on);
+        return on;
     },
 
     releaseMedia(el) {
@@ -428,3 +416,6 @@ window.poMedia = {
         } catch { }
     },
 };
+
+window.poMedia.applyFx();
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => window.poMedia.applyFx());

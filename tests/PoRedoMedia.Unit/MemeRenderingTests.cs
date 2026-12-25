@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using PoRedoMedia.Api.Common;
 using PoRedoMedia.Api.Features.MemeCaption;
 using SkiaSharp;
@@ -64,47 +63,18 @@ public sealed class MemeRenderingTests
     }
 
     [Fact]
-    public async Task Templates_are_well_formed_draw_their_lines_and_jpegs_use_one_interleaved_scan()
+    public void Jpegs_sent_to_providers_use_one_interleaved_scan()
     {
-        // The template library is well formed.
-        {
-            var templates = new MemeTemplateService(NullLogger<MemeTemplateService>.Instance).GetTemplates();
-
-            Assert.Equal(20, templates.Count);
-            Assert.Equal(templates.Count, templates.Select(t => t.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
-            Assert.All(templates, t =>
-            {
-                Assert.InRange(t.RequiredZoneCount, 1, t.Zones.Count);
-                Assert.All(t.Zones, z => Assert.True(z.X is >= 0 and <= 1 && z.Y is >= 0 and <= 1 && z.MaxWidthRatio is > 0 and <= 1, $"{t.Id}: {z.Label}"));
-            });
-        }
-
-        // A template draws its lines and refuses too few.
-        {
-            var service = new MemeTemplateService(NullLogger<MemeTemplateService>.Instance);
-            var template = service.GetTemplates().First(t => t.RequiredZoneCount >= 2);
-            var lines = template.Zones.Select(z => "some text").ToList();
-
-            var (meme, contentType) = await service.RenderAsync(Png(600, 600), template, lines);
-
-            Assert.Equal("image/png", contentType);
-            Assert.True(WhitePixels(meme, (_, _, _, _) => true) > 200);
-            await Assert.ThrowsAsync<ArgumentException>(() => service.RenderAsync(Png(600, 600), template, []));
-        }
-
-        // Jpegs sent to providers use one interleaved scan.
         // Other decoders misread a JPEG written as one scan per component (Azure OpenAI saw a green
         // smear), so every JPEG this app sends out must carry all three components in a single scan.
-        {
-            var jpeg = ImageBytes.ForProcessing(Png(3000, 1000));
+        var jpeg = ImageBytes.ForProcessing(Png(3000, 1000));
 
-            var scans = new List<int>();
-            for (var i = 0; i < jpeg.Length - 4; i++)
-                if (jpeg[i] == 0xFF && jpeg[i + 1] == 0xDA)
-                    scans.Add(jpeg[i + 4]);
+        var scans = new List<int>();
+        for (var i = 0; i < jpeg.Length - 4; i++)
+            if (jpeg[i] == 0xFF && jpeg[i + 1] == 0xDA)
+                scans.Add(jpeg[i + 4]);
 
-            Assert.Equal([3], scans);
-            Assert.Equal(ImageBytes.MaxEdge, ImageBytes.Identify(jpeg)!.Value.Width);
-        }
+        Assert.Equal([3], scans);
+        Assert.Equal(ImageBytes.MaxEdge, ImageBytes.Identify(jpeg)!.Value.Width);
     }
 }

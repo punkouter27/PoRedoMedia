@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization.Metadata;
-using Microsoft.AspNetCore.Components.Forms;
 using PoRedoMedia.Shared.Models;
 
 namespace PoRedoMedia.Client.Services;
@@ -12,9 +11,6 @@ namespace PoRedoMedia.Client.Services;
 /// </summary>
 public sealed class MovieApi(HttpClient http)
 {
-    /// <summary>The largest picture or sound file the server takes.</summary>
-    public const long MaxPicture = 10L * 1024 * 1024, MaxSound = 25L * 1024 * 1024;
-
     private Task<MovieConfigDto?>? _config;
 
     /// <summary>What this server offers; asked once.</summary>
@@ -52,46 +48,12 @@ public sealed class MovieApi(HttpClient http)
         return await KitOrReasonAsync(response);
     }
 
-    public async Task<(MovieKitDto? Kit, string? Error)> SetKitFileAsync(string show, string role, IBrowserFile file)
-    {
-        using var content = new StreamContent(file.OpenReadStream(role is "logo" or "mascot" or "host" ? MaxPicture : MaxSound));
-        using var response = await http.PostAsync(role == "host"
-            ? $"api/movies/kit/{show}/host/upload?name={Uri.EscapeDataString(file.Name)}"
-            : $"api/movies/kit/{show}/files/{role}?name={Uri.EscapeDataString(file.Name)}", content);
-        return await KitOrReasonAsync(response);
-    }
-
-    public async Task<(MovieKitDto? Kit, string? Error)> ClearKitFileAsync(string show, string role)
-    {
-        using var response = await http.DeleteAsync($"api/movies/kit/{show}/files/{role}");
-        return await KitOrReasonAsync(response);
-    }
-
-    /// <summary>Uses a candidate design: as the logo, as the host, or the host as the mascot.</summary>
-    /// <param name="what">"logo?token=…", "host?token=…" or "host-as-mascot".</param>
-    public async Task<(MovieKitDto? Kit, string? Error)> KitUseAsync(string show, string what)
-    {
-        using var response = await http.PostAsync($"api/movies/kit/{show}/{what}", null);
-        return await KitOrReasonAsync(response);
-    }
-
     private static async Task<(MovieKitDto? Kit, string? Error)> KitOrReasonAsync(HttpResponseMessage response) =>
         response.IsSuccessStatusCode ? (await response.Content.ReadFromJsonAsync(WireJson.Default.MovieKitDto), null) : (null, await MediaApi.ReasonAsync(response));
 
     public Task<MovieReply> KitStillAsync(string show, bool outro, int number) => GetAsync($"api/movies/kit/{show}/still?outro={Flag(outro)}&number={number}");
 
     public Task<MovieReply> KitVideoAsync(string show, bool outro, int number) => PostAsync($"api/movies/kit/{show}/video?outro={Flag(outro)}&number={number}");
-
-    public Task<MovieReply> KitSoundAsync(string show, bool outro) => PostAsync($"api/movies/kit/{show}/sound?outro={Flag(outro)}");
-
-    public Task<MovieEstimateDto?> CandidatesEstimateAsync(string show, bool logos) =>
-        http.GetFromJsonAsync($"api/movies/kit/{show}/candidates/estimate?logos={Flag(logos)}", WireJson.Default.MovieEstimateDto);
-
-    public async Task<(List<string> Urls, string? Error)> CandidatesAsync(string show, bool logos)
-    {
-        using var response = await http.PostAsync($"api/movies/kit/{show}/candidates?logos={Flag(logos)}", null);
-        return response.IsSuccessStatusCode ? (await response.Content.ReadFromJsonAsync(WireJson.Default.ListString) ?? [], null) : ([], await MediaApi.ReasonAsync(response));
-    }
 
     // ---- Starting a movie ----
 
@@ -110,7 +72,7 @@ public sealed class MovieApi(HttpClient http)
         return response.IsSuccessStatusCode && (await response.Content.ReadAsStringAsync()).Trim() == "true";
     }
 
-    public Task<MovieReply> StartAsync(MovieLessonRequest request, bool whole) => PostAsync(whole ? "api/movies/make" : "api/movies/write", request, WireJson.Default.MovieLessonRequest);
+    public Task<MovieReply> StartAsync(MovieLessonRequest request) => PostAsync("api/movies/make", request, WireJson.Default.MovieLessonRequest);
 
     // ---- One movie ----
 
@@ -150,37 +112,6 @@ public sealed class MovieApi(HttpClient http)
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
             return Unreachable;
-        }
-    }
-
-    /// <summary>Publish the movie to YouTube and/or TikTok: a job, followed like any other. A refusal is the reply's error.</summary>
-    public Task<MovieReply> PublishAsync(string id, PublishRequest request) =>
-        PostAsync($"api/movies/{Uri.EscapeDataString(id)}/publish", request, WireJson.Default.PublishRequest);
-
-    /// <summary>Which sites are set up here and connected for this user; null when the server could not be asked.</summary>
-    public async Task<PublishStatusDto?> PublishStatusAsync()
-    {
-        try
-        {
-            return await http.GetFromJsonAsync("api/publish/status", WireJson.Default.PublishStatusDto);
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>Forgets the user's connection to a site (it is revoked there too); the new status, or null when it failed.</summary>
-    public async Task<PublishStatusDto?> DisconnectAsync(string platform)
-    {
-        try
-        {
-            using var response = await http.PostAsync($"api/publish/{platform}/disconnect", null);
-            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync(WireJson.Default.PublishStatusDto) : null;
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
-        {
-            return null;
         }
     }
 

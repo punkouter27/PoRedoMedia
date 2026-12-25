@@ -84,7 +84,6 @@ public static class FunctionStack
         {
             RunOptions.MemeModeText when Value(RunOptions.MemeTop).Length + Value(RunOptions.MemeBottom).Length == 0
                 => "Type the top or the bottom text for the meme.",
-            RunOptions.MemeModeTemplate when Value(RunOptions.MemeTemplate).Length == 0 => "Pick a meme template.",
             _ => null,
         };
     }

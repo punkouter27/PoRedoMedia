@@ -1,5 +1,5 @@
-@* Says when a run ends, once, whichever page is showing: a toast, a sound, confetti and a system
-   notification. Draws nothing itself; the layout holds exactly one. *@
+@* Says when a run ends, once, whichever page is showing: a toast and a system notification.
+   Draws nothing itself; the layout holds exactly one. *@
 @implements IDisposable
 @inject RunTracker Tracker
 @inject NotificationService Notifications
@@ -9,7 +9,6 @@
 @code {
     protected override async Task OnInitializedAsync()
     {
-        Tracker.Changed += OnChanged;
         Tracker.Finished += OnFinished;
         try
         {
@@ -21,13 +20,6 @@
         }
     }
 
-    private void OnChanged() => InvokeAsync(async () =>
-    {
-        // The backdrop brightens and a soft pad plays while anything works, opening up as it progresses.
-        var working = Tracker.Runs.Where(r => !r.Finished).ToList();
-        await JS.InvokeVoidAsync("poFx.busy", working.Count > 0 ? 0.6 : 0, working.Count > 0 ? working.Average(r => r.Percent) : 0);
-    });
-
     private void OnFinished(TrackedRun run) => InvokeAsync(async () =>
     {
         var what = string.Join(" + ", run.Run.Functions.Select(FunctionStack.Label));
@@ -35,27 +27,15 @@
         if (!Navigation.Uri.Contains($"run={run.Run.Id}", StringComparison.OrdinalIgnoreCase))
         {
             if (run.Status == RunStatus.Complete)
-                Notifications.Notify(NotificationSeverity.Success, "Run finished", $"{what} is in your gallery.", 6000);
+                Notifications.Notify(NotificationSeverity.Success, "Run finished", $"{what} is in your Library.", 6000);
             else
                 Notifications.Notify(NotificationSeverity.Error, "Run failed", run.Message, 8000);
         }
 
-        // The run's chime, and a buzz on a phone (js/sfx.js).
-        await JS.InvokeVoidAsync("poSfx.runEnded", run.Status == RunStatus.Complete);
-        if (run.Status == RunStatus.Complete)
-        {
-            // Confetti in the colours of what the run made. Audio has no thumbnail to take them from.
-            var picture = run.Outputs.LastOrDefault(o => o.Kind == MediaKind.Image)?.Url ?? run.Outputs.FirstOrDefault(o => o.Kind != MediaKind.Audio)?.ThumbUrl;
-            await JS.InvokeVoidAsync("poConfetti.burst", picture);
-        }
         await JS.InvokeVoidAsync(
             "poMedia.notifyDone", run.Status == RunStatus.Complete ? "✓ Your run is ready" : "⚠ Your run failed",
-            run.Status == RunStatus.Complete ? $"{what} is in your gallery." : run.Message);
+            run.Status == RunStatus.Complete ? $"{what} is in your Library." : run.Message);
     });
 
-    public void Dispose()
-    {
-        Tracker.Changed -= OnChanged;
-        Tracker.Finished -= OnFinished;
-    }
+    public void Dispose() => Tracker.Finished -= OnFinished;
 }
