@@ -349,6 +349,40 @@ window.poMedia = {
         return navigator.clipboard.writeText(text).then(() => true, () => false);
     },
 
+    canShare() {
+        return Boolean(navigator.share);
+    },
+
+    shareLink(title, text, url) {
+        if (!navigator.share) return Promise.resolve(false);
+        return navigator.share({ title, text, url }).then(() => true, () => false);
+    },
+
+    seekVideo(el, seconds) {
+        if (!el || !isFinite(seconds)) return;
+        try { el.currentTime = Math.max(0, seconds); } catch { }
+    },
+
+    playRange(el, start, end) {
+        if (!el) return;
+        const stopAt = isFinite(end) ? end : el.duration;
+        if (el._poRangeHandler) {
+            el.removeEventListener('timeupdate', el._poRangeHandler);
+        }
+        el._poRangeHandler = () => {
+            if (isFinite(stopAt) && el.currentTime >= stopAt) {
+                el.pause();
+                el.removeEventListener('timeupdate', el._poRangeHandler);
+                delete el._poRangeHandler;
+            }
+        };
+        el.addEventListener('timeupdate', el._poRangeHandler);
+        try {
+            el.currentTime = Math.max(0, start || 0);
+            el.play().catch(() => { });
+        } catch { }
+    },
+
     // Puts a picture on the clipboard. Browsers only take PNG there, so it is redrawn as one.
     // The clipboard is handed a promise, which keeps the click's permission while the picture loads.
     copyImage(url) {

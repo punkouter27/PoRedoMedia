@@ -138,6 +138,8 @@ public static class FunctionRegistration
     {
         services.AddSingleton<ISoundAssetRepository, SoundAssetTableRepository>();
         services.AddSingleton<ISemanticMatchingService, SemanticMatchingService>();
+        services.AddHttpClient(TopicalPulseService.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(5));
+        services.AddSingleton<TopicalPulseService>();
         services.AddSingleton<AiFoundryClient>();
         services.AddSingleton<FFmpegRenderService>();
         services.AddSingleton<IMediaToolkit>(s => s.GetRequiredService<FFmpegRenderService>());

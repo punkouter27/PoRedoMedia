@@ -48,6 +48,12 @@ public sealed class MovieLessonRequestValidator : AbstractValidator<MovieLessonR
             });
         RuleForEach(r => r.Films).Must(f => (f.Note ?? "").Length <= MaxNote)
             .WithMessage($"A film's note can be up to {MaxNote} characters.");
+        RuleForEach(r => r.Films)
+            .Must(f => f.TrimStartSeconds is null || f.TrimStartSeconds >= 0)
+            .WithMessage("Trim start must be 0 or greater.")
+            .Must(f => f.TrimStartSeconds is null || f.TrimEndSeconds is null
+                || (f.TrimEndSeconds > f.TrimStartSeconds && f.TrimEndSeconds - f.TrimStartSeconds >= 2 && f.TrimEndSeconds - f.TrimStartSeconds <= 122))
+            .WithMessage("Trimmed clip length must be between 2 and 122 seconds.");
         RuleFor(r => r.Title).MaximumLength(MaxTitle).WithMessage($"A title can be up to {MaxTitle} characters.");
         RuleFor(r => r.Number).InclusiveBetween(1, 999).WithMessage("The episode number is 1 to 999.");
         RuleFor(r => r.Topic).Custom((topic, context) =>

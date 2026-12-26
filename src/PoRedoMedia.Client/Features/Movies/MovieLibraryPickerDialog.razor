@@ -1,0 +1,83 @@
+@* Pick one or more existing Library videos to add directly to Create Movie. *@
+@inject MediaApi Media
+@inject DialogService Dialogs
+
+<RadzenStack Gap="0.75rem">
+    <RadzenTextBox Value="@_search" @oninput="@(e => _search = e.Value?.ToString() ?? string.Empty)"
+                   Placeholder="Search your videos" aria-label="Search your videos" class="mv-wide" />
+
+    @if (_loading)
+    {
+        <div class="po-skeleton" style="height:10rem;" role="status" aria-label="Loading videos"></div>
+    }
+    else if (!Visible.Any())
+    {
+        <p class="mv-quiet">No matching videos in your Library. Upload one first or clear your search.</p>
+    }
+    else
+    {
+        <div class="mv-picker-list" role="group" aria-label="Library videos">
+            @foreach (var item in Visible)
+            {
+                var media = item;
+                var already = ExistingIds.Contains(media.Id);
+                var ticked = _selected.Contains(media.Id);
+                <div class="mv-picker-row @(ticked ? "picked" : null)" @onclick="@(() => Toggle(media.Id, already))">
+                    <span @onclick:stopPropagation="true">
+                        <RadzenCheckBox TValue="bool" Value="@(already || ticked)" Disabled="@already"
+                                        Change="@(on => SetPick(media.Id, on))" AriaLabel="@media.Title" />
+                    </span>
+                    <img src="@media.ThumbUrl" alt="" loading="lazy" />
+                    <div class="mv-picker-meta">
+                        <strong>@media.Title</strong>
+                        <span class="mv-quiet">@Length(media.DurationSeconds)@(already ? " · already added" : "")</span>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    <div class="mv-row mv-between">
+        <span class="mv-quiet">@_selected.Count selected</span>
+        <span class="mv-row">
+            <RadzenButton Text="Cancel" Variant="Variant.Text" Click="@(() => Dialogs.Close(null))" />
+            <RadzenButton Text="Add selected" Icon="add" ButtonStyle="ButtonStyle.Primary" Disabled="@(_selected.Count == 0)" Click="Confirm" />
+        </span>
+    </div>
+</RadzenStack>
+
+@code {
+    [Parameter] public IReadOnlySet<Guid> ExistingIds { get; set; } = new HashSet<Guid>();
+
+    private List<MediaDto> _videos = [];
+    private readonly HashSet<Guid> _selected = [];
+    private string _search = "";
+    private bool _loading = true;
+
+    private IEnumerable<MediaDto> Visible => _videos.Where(v =>
+        string.IsNullOrWhiteSpace(_search) || v.Title.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        var all = await Media.ListAsync();
+        _videos = [.. all.Where(m => m.Kind == MediaKind.Video)];
+        _loading = false;
+    }
+
+    private static string Length(double? seconds) => seconds is { } s ? TimeSpan.FromSeconds(s).ToString(@"m\:ss") : "—";
+
+    private void Toggle(Guid id, bool already)
+    {
+        if (already) return;
+        if (!_selected.Remove(id))
+            _selected.Add(id);
+    }
+
+    private void SetPick(Guid id, bool on)
+    {
+        if (on) _selected.Add(id);
+        else _selected.Remove(id);
+    }
+
+    private void Confirm() => Dialogs.Close(_videos.Where(v => _selected.Contains(v.Id)).ToList());
+}

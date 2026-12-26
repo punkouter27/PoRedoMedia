@@ -93,6 +93,24 @@ public sealed class MovieApi(HttpClient http)
 
     public Task<MovieReply> UploadAsync(string id, MovieUploadRequest request) => PostAsync($"api/movies/{id}/youtube", request, WireJson.Default.MovieUploadRequest);
 
+    public async Task<bool> YouTubeStatusAsync()
+    {
+        try
+        {
+            var status = await http.GetFromJsonAsync("api/movies/youtube/status", WireJson.Default.YouTubeConnectionDto);
+            return status?.Connected == true;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            return false;
+        }
+    }
+
+    public async Task DisconnectYouTubeAsync()
+    {
+        using var response = await http.DeleteAsync("api/movies/youtube/connection");
+    }
+
     public Task<MovieEstimateDto?> EstimateAsync(string id, string what) => http.GetFromJsonAsync($"api/movies/{id}/{what}", WireJson.Default.MovieEstimateDto);
 
     /// <summary>Anything about a movie that needs no body: "undo", "voices", "clips/{id}/picture?another=true", and so on.</summary>

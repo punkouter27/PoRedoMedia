@@ -1,0 +1,141 @@
+@* Interactive storyboard & clip editor for the open movie: reorder, edit titles/narration, toggle own sound or Meme-ify, preview a clip, duplicate or remove, with undo/redo. *@
+@implements IDisposable
+@inject MovieStore Store
+@inject MovieApi Api
+@inject DialogService Dialogs
+
+@if (Store.Movie is { } movie && movie.Clips.Length > 0)
+{
+    <section class="mv-storyboard" aria-label="Storyboard and clip editor">
+        <div class="mv-row mv-between">
+            <h3 class="mv-section">Storyboard &amp; clips (@movie.Clips.Length)</h3>
+            <span class="mv-row">
+                <RadzenButton Icon="undo" Text="Undo" Size="ButtonSize.Small" Variant="Variant.Text" Disabled="@(!movie.CanUndo || Store.IsWorking)" Click="@(() => Store.DoAsync("undo"))" />
+                <RadzenButton Icon="redo" Text="Redo" Size="ButtonSize.Small" Variant="Variant.Text" Disabled="@(!movie.CanRedo || Store.IsWorking)" Click="@(() => Store.DoAsync("redo"))" />
+            </span>
+        </div>
+
+        <div class="mv-clip-list">
+            @for (var i = 0; i < movie.Clips.Length; i++)
+            {
+                var idx = i;
+                var clip = movie.Clips[i];
+                var expanded = _expanded.Contains(clip.Id);
+                <div class="mv-clip-card" @key="clip.Id">
+                    <div class="mv-clip-head">
+                        @if (clip.ThumbUrl is not null)
+                        {
+                            <img src="@clip.ThumbUrl" alt="" loading="lazy" />
+                        }
+                        else
+                        {
+                            <span class="mv-saved-blank" aria-hidden="true"><RadzenIcon Icon="movie" /></span>
+                        }
+                        <div class="mv-clip-meta">
+                            <div class="mv-row mv-between">
+                                <span class="mv-clip-title"><strong>#@clip.Number</strong> @clip.Title</span>
+                                <span class="mv-quiet">@clip.Summary</span>
+                            </div>
+                            <span class="mv-clip-snippet">@(string.IsNullOrWhiteSpace(clip.Dialogue) ? (clip.OwnSound ? "Plays its own sound" : "No narration") : clip.Dialogue)</span>
+                        </div>
+                        <span class="mv-row mv-clip-actions">
+                            <RadzenButton Icon="arrow_upward" Size="ButtonSize.Small" Variant="Variant.Text" Disabled="@(idx == 0 || Store.IsWorking)"
+                                          aria-label="Move clip up" title="Move up" Click="@(() => MoveAsync(movie, idx, idx - 1))" />
+                            <RadzenButton Icon="arrow_downward" Size="ButtonSize.Small" Variant="Variant.Text" Disabled="@(idx == movie.Clips.Length - 1 || Store.IsWorking)"
+                                          aria-label="Move clip down" title="Move down" Click="@(() => MoveAsync(movie, idx, idx + 1))" />
+                            <RadzenButton Icon="play_arrow" Size="ButtonSize.Small" Variant="Variant.Text" IsBusy="@(_previewing == clip.Id)"
+                                          Disabled="@(Store.IsWorking || _previewing is not null)" aria-label="Preview clip" title="Preview this clip" Click="@(() => PreviewAsync(movie.Id, clip.Id))" />
+                            <RadzenButton Icon="@(expanded ? "expand_less" : "edit")" Size="ButtonSize.Small" Variant="Variant.Text"
+                                          aria-label="Edit clip" aria-expanded="@(expanded ? "true" : "false")" title="Edit clip" Click="@(() => Toggle(clip.Id))" />
+                        </span>
+                    </div>
+
+                    @if (_previewUrls.TryGetValue(clip.Id, out var previewUrl))
+                    {
+                        <video class="mv-master rz-mt-2" src="@previewUrl" controls autoplay playsinline aria-label="@($"Preview of {clip.Title}")"></video>
+                    }
+
+                    @if (expanded)
+                    {
+                        <div class="mv-clip-editor">
+                            <RadzenFormField Text="Clip title" class="po-fill">
+                                <RadzenTextBox Value="@clip.Title" MaxLength="120" Disabled="Store.IsWorking"
+                                               Change="@(v => Store.EditAsync(new MovieEdit("clipTitle", ClipId: clip.Id, Text: v)))" />
+                            </RadzenFormField>
+                            <RadzenFormField Text="@(clip.OwnSound ? "Captions (plays original sound)" : "Narration / dialogue")" class="po-fill">
+                                <RadzenTextArea Value="@clip.Dialogue" Rows="3" MaxLength="2000" Disabled="Store.IsWorking"
+                                                Change="@(v => Store.EditAsync(new MovieEdit("dialogue", ClipId: clip.Id, Text: v)))" />
+                            </RadzenFormField>
+                            <div class="mv-row mv-between">
+                                <span class="mv-row">
+                                    <RadzenSwitch Name="@($"mv-clip-narr-{clip.Id}")" Value="@(!clip.OwnSound)" Disabled="Store.IsWorking"
+                                                  Change="@(on => Store.EditAsync(new MovieEdit("ownSound", ClipId: clip.Id, Flag: !on)))" />
+                                    <RadzenLabel Text="AI narration" Component="@($"mv-clip-narr-{clip.Id}")" />
+                                    <RadzenSwitch Name="@($"mv-clip-meme-{clip.Id}")" Value="@clip.MemesOn" Disabled="Store.IsWorking"
+                                                  Change="@(on => Store.EditAsync(new MovieEdit("memes", ClipId: clip.Id, Flag: on)))" />
+                                    <RadzenLabel Text="Meme-ify" Component="@($"mv-clip-meme-{clip.Id}")" />
+                                </span>
+                                <span class="mv-row">
+                                    <RadzenButton Text="Duplicate" Icon="content_copy" Size="ButtonSize.Small" Variant="Variant.Outlined" Disabled="Store.IsWorking"
+                                                  Click="@(() => Store.EditAsync(new MovieEdit("duplicateClip", ClipId: clip.Id)))" />
+                                    <RadzenButton Text="Remove" Icon="delete" Size="ButtonSize.Small" Variant="Variant.Outlined" ButtonStyle="ButtonStyle.Danger"
+                                                  Disabled="@(Store.IsWorking || movie.Clips.Length <= 1)" Click="@(() => RemoveAsync(clip))" />
+                                </span>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    private readonly HashSet<Guid> _expanded = [];
+    private readonly Dictionary<Guid, string> _previewUrls = [];
+    private Guid? _previewing;
+
+    protected override void OnInitialized() => Store.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private void Toggle(Guid id)
+    {
+        if (!_expanded.Remove(id))
+            _expanded.Add(id);
+    }
+
+    private async Task MoveAsync(MovieDto movie, int from, int to)
+    {
+        var order = movie.Clips.Select(c => c.Id).ToList();
+        var item = order[from];
+        order.RemoveAt(from);
+        order.Insert(to, item);
+        await Store.EditAsync(new MovieEdit("reorder", Order: [.. order]));
+    }
+
+    private async Task PreviewAsync(string movieId, Guid clipId)
+    {
+        _previewing = clipId;
+        try
+        {
+            var reply = await Api.DoAsync(movieId, $"clips/{clipId}/preview");
+            if (reply.Url is not null)
+                _previewUrls[clipId] = reply.Url;
+            else if (reply.Error is not null)
+                Store.Say(null, reply.Error);
+        }
+        finally
+        {
+            _previewing = null;
+        }
+    }
+
+    private async Task RemoveAsync(MovieClipDto clip)
+    {
+        if (await MovieDialogs.ConfirmAsync(Dialogs, $"Remove \"{clip.Title}\"?", "This clip is taken out of the movie. You can undo it right after.", "Remove"))
+            await Store.EditAsync(new MovieEdit("removeClip", ClipId: clip.Id));
+    }
+
+    public void Dispose() => Store.Changed -= OnChanged;
+}

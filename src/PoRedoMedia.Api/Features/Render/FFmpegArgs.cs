@@ -63,7 +63,9 @@ internal static partial class FFmpegArgs
         string? aspectRatio = null,
         double trimStartSeconds = 0,
         double sourceVolume = 0.85,
-        int captionFontSize = CaptionFontSize)
+        int captionFontSize = CaptionFontSize,
+        bool dramaticSilence = false,
+        bool bassBoost = false)
     {
         var sb = new StringBuilder();
 
@@ -173,16 +175,29 @@ internal static partial class FFmpegArgs
                 {
                     if (fc.Length > 0)
                         fc.Append(';');
-                    fc.Append(CultureInfo.InvariantCulture, $"[0:a]volume={sourceVolume:0.##}[aorig]");
+                    var silenceExpr = dramaticSilence ? BuildSilenceEnable(audible, voices) : null;
+                    if (silenceExpr is not null)
+                        fc.Append(CultureInfo.InvariantCulture, $"[0:a]volume={sourceVolume:0.##},volume=0:enable='{silenceExpr}'[aorig]");
+                    else
+                        fc.Append(CultureInfo.InvariantCulture, $"[0:a]volume={sourceVolume:0.##}[aorig]");
                 }
 
+                var bleepSpans = new List<(double Start, double End)>();
                 for (var i = 0; i < audible.Count; i++)
                 {
                     var delayMs = audible[i].TimestampMs;
                     var gain = audible[i].GainDb is { } db ? string.Create(CultureInfo.InvariantCulture, $",volume={db:0.##}dB") : string.Empty;
+                    var bass = bassBoost && !audible[i].Voice ? ",bass=g=9:f=90" : string.Empty;
+                    var localBleeps = audible[i].Voice ? ParseBleepWindows(audible[i].BleepWindows) : [];
+                    var mute = localBleeps.Count > 0
+                        ? $",volume=0:enable='{string.Join('+', localBleeps.Select(b => string.Create(CultureInfo.InvariantCulture, $"between(t\\,{b.Start:0.###}\\,{b.End:0.###})")))}'"
+                        : string.Empty;
+                    foreach (var (s, e) in localBleeps)
+                        bleepSpans.Add((delayMs / 1000.0 + s, delayMs / 1000.0 + e));
+
                     if (fc.Length > 0)
                         fc.Append(';');
-                    fc.Append(CultureInfo.InvariantCulture, $"[{i + 1}:a]adelay={delayMs}|{delayMs}{gain}[a{i}]");
+                    fc.Append(CultureInfo.InvariantCulture, $"[{i + 1}:a]{(mute.Length > 0 ? mute[1..] + "," : "")}adelay={delayMs}|{delayMs}{gain}{bass}[a{i}]");
                 }
 
                 var sounds = Enumerable.Range(0, audible.Count).Where(i => !audible[i].Voice).Select(i => $"[a{i}]").ToList();
@@ -203,6 +218,14 @@ internal static partial class FFmpegArgs
                     if (sourceHasAudio)
                         labels.Add("[aorig]");
                     labels.AddRange(Enumerable.Range(0, audible.Count).Select(i => $"[a{i}]"));
+                }
+
+                if (bleepSpans.Count > 0)
+                {
+                    var totalDur = sourceDurationSeconds > 0 ? sourceDurationSeconds : bleepSpans.Max(b => b.End) + 0.5;
+                    var bleepExpr = string.Join('+', bleepSpans.Select(b => string.Create(CultureInfo.InvariantCulture, $"between(t\\,{b.Start:0.###}\\,{b.End:0.###})")));
+                    fc.Append(CultureInfo.InvariantCulture, $";aevalsrc=0.35*sin(2*PI*1000*t):d={totalDur:0.###},volume=enable='{bleepExpr}'[bleep]");
+                    labels.Add("[bleep]");
                 }
 
                 var mixInputs = string.Concat(labels);
@@ -282,21 +305,50 @@ internal static partial class FFmpegArgs
             filters.Add("unsharp=5:5:1.5:5:5:0.0");
         }
 
-        // Add text captions / meme punchline overlays
+        // Add text captions / meme punchline overlays, satirical breaking-news chyrons, HUD badges, and WASTED banners.
         var fontArg = ResolveFontArg();
         foreach (var s in sounds)
         {
+            var startSec = (s.TimestampMs / 1000.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            var endSec = (s.TimestampMs / 1000.0 + EffectWindowSeconds).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            var enable = $"between(t\\,{startSec}\\,{endSec})";
+
+            if (string.Equals(s.VisualEffect, "Wasted", StringComparison.OrdinalIgnoreCase))
+            {
+                var wastedSize = Math.Max(48, captionFontSize * 2);
+                filters.Add($"drawbox=x=0:y=ih*0.38:w=iw:h=ih*0.24:color=black@0.65:t=fill:enable='{enable}'");
+                filters.Add($"drawtext=text='WASTED':expansion=none{fontArg}:fontsize={wastedSize}:fontcolor=#E52020:borderw=4:bordercolor=black:x=(w-text_w)/2:y=(h-text_h)/2:enable='{enable}'");
+            }
+
             if (string.IsNullOrWhiteSpace(s.CaptionText)) continue;
             var sanitized = SanitizeForDrawtext(s.CaptionText.Trim().ToUpperInvariant());
-            var startSec = (s.TimestampMs / 1000.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
-            var endSec = (s.TimestampMs / 1000.0 + 2.5).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
-            var yPos = s.CaptionPosition?.ToLowerInvariant() switch
+            var pos = s.CaptionPosition?.ToLowerInvariant();
+            if (pos == "chyron")
             {
-                "top" => "40",
-                "center" => "(h-text_h)/2",
-                _ => "h-text_h-50"
-            };
-            filters.Add($"drawtext=text='{sanitized}':expansion=none{fontArg}:fontsize={captionFontSize}:fontcolor=white:borderw={Math.Max(2, captionFontSize / 12)}:bordercolor=black:x=(w-text_w)/2:y={yPos}:enable='between(t\\,{startSec}\\,{endSec})'");
+                var chyronSize = Math.Max(22, (int)(captionFontSize * 0.72));
+                var badgeSize = Math.Max(16, (int)(captionFontSize * 0.48));
+                filters.Add($"drawbox=x=0:y=ih-96:w=iw:h=68:color=0x111111@0.9:t=fill:enable='{enable}'");
+                filters.Add($"drawbox=x=24:y=ih-128:w=190:h=34:color=0xCC1111@0.96:t=fill:enable='{enable}'");
+                filters.Add($"drawtext=text='BREAKING NEWS':expansion=none{fontArg}:fontsize={badgeSize}:fontcolor=white:x=36:y=h-120:enable='{enable}'");
+                filters.Add($"drawtext=text='{sanitized}':expansion=none{fontArg}:fontsize={chyronSize}:fontcolor=white:x=28:y=h-76:enable='{enable}'");
+            }
+            else if (pos == "hud")
+            {
+                var hudSize = Math.Max(20, (int)(captionFontSize * 0.68));
+                filters.Add($"drawbox=x=iw-300:y=28:w=276:h=52:color=0x0B0F14@0.85:t=fill:enable='{enable}'");
+                filters.Add($"drawbox=x=iw-300:y=28:w=276:h=52:color=0x22EE88@0.95:t=3:enable='{enable}'");
+                filters.Add($"drawtext=text='{sanitized}':expansion=none{fontArg}:fontsize={hudSize}:fontcolor=#22EE88:x=w-286:y=42:enable='{enable}'");
+            }
+            else
+            {
+                var yPos = pos switch
+                {
+                    "top" => "40",
+                    "center" => "(h-text_h)/2",
+                    _ => "h-text_h-50"
+                };
+                filters.Add($"drawtext=text='{sanitized}':expansion=none{fontArg}:fontsize={captionFontSize}:fontcolor=white:borderw={Math.Max(2, captionFontSize / 12)}:bordercolor=black:x=(w-text_w)/2:y={yPos}:enable='{enable}'");
+            }
         }
 
         return string.Join(',', filters);
@@ -325,8 +377,44 @@ internal static partial class FFmpegArgs
             "vhs" => "rgbashift=rh=-4:bh=4,noise=alls=18:allf=t+u,eq=saturation=1.4:contrast=1.15",
             "comichalftone" => "eq=contrast=1.7:saturation=1.8,unsharp=5:5:2.0:5:5:0.0",
             "crt" => "vignette=PI/4,eq=contrast=1.25:saturation=1.2,noise=alls=8:allf=t",
+            "freezeframe" => "hue=s=0,eq=contrast=1.2,scale=trunc(iw*1.15/2)*2:trunc(ih*1.15/2)*2,crop=trunc(iw/1.15/2)*2:trunc(ih/1.15/2)*2",
+            "rageshake" => "eq=contrast=1.35:saturation=2.4,colorbalance=rs=0.45:gs=-0.2:bs=-0.2,crop=iw-16:ih-16:8+8*sin(t*55):8+8*cos(t*47),scale=iw+16:ih+16",
+            "wasted" => "hue=s=0,eq=contrast=1.35:brightness=-0.06,vignette=PI/3",
             _ => null
         };
+
+    private static string? BuildSilenceEnable(IReadOnlyList<RenderVisualEntry> audible, IReadOnlyList<int> voices)
+    {
+        if (voices.Count == 0)
+            return null;
+        var windows = new List<string>();
+        foreach (var idx in voices)
+        {
+            var start = audible[idx].TimestampMs / 1000.0;
+            if (start < 0.2)
+                continue;
+            var dropStart = Math.Max(0, start - 0.4);
+            windows.Add(string.Create(CultureInfo.InvariantCulture, $"between(t\\,{dropStart:0.###}\\,{start:0.###})"));
+        }
+        return windows.Count > 0 ? string.Join('+', windows) : null;
+    }
+
+    internal static IReadOnlyList<(double Start, double End)> ParseBleepWindows(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return [];
+        var list = new List<(double, double)>();
+        foreach (var part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var pair = part.Split('-', StringSplitOptions.TrimEntries);
+            if (pair.Length == 2
+                && double.TryParse(pair[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var s)
+                && double.TryParse(pair[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var e)
+                && e > s && s >= 0)
+                list.Add((s, e));
+        }
+        return list;
+    }
 
     /// <summary>A GIF covers the opening of the video only: longer ones run to tens of megabytes.</summary>
     internal const int GifSeconds = 8;

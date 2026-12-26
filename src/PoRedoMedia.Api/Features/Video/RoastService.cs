@@ -36,6 +36,41 @@ public sealed partial class RoastService : IVideoRoast, IDisposable
 
     private const string LyriaUrl = "https://generativelanguage.googleapis.com/v1beta/interactions";
 
+    private static readonly System.Text.RegularExpressions.Regex ProfanityRegex = new(
+        @"\b(f+u+c+k\w*|s+h+i+t\w*|b+i+t+c+h\w*|a+s+s+h+o+l+e\w*|d+a+m+n\w*|h+e+l+l|c+r+a+p\w*|d+i+c+k\w*|p+i+s+s\w*|b+a+s+t+a+r+d\w*)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Replaces profanity with [BLEEP] for display captions when TV-censor mode is enabled.</summary>
+    internal static string CensorTextForDisplay(string text) =>
+        string.IsNullOrWhiteSpace(text) ? text : ProfanityRegex.Replace(text, "[BLEEP]");
+
+    /// <summary>
+    /// Estimates normalized (0..1) start/end fractions inside a spoken joke where profanity occurs,
+    /// so FFmpeg can mute those windows and overlay a 1 kHz TV bleep tone.
+    /// </summary>
+    internal static IReadOnlyList<(double StartFraction, double EndFraction)> ProfanitySpans(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return [];
+
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
+            return [];
+
+        var totalChars = Math.Max(1, words.Sum(w => w.Length));
+        var spans = new List<(double, double)>();
+        var cursor = 0;
+        foreach (var word in words)
+        {
+            var start = (double)cursor / totalChars;
+            var end = (double)(cursor + word.Length) / totalChars;
+            if (ProfanityRegex.IsMatch(word))
+                spans.Add((Math.Round(start, 3), Math.Round(Math.Min(1.0, end), 3)));
+            cursor += word.Length;
+        }
+        return spans;
+    }
+
     public void Dispose() => _http.Dispose();
 
     internal const int MaxJokes = 5;
@@ -82,7 +117,7 @@ public sealed partial class RoastService : IVideoRoast, IDisposable
         Target: what people DO in the clip — their choices, their skill, their timing, their taste, the situation they got themselves into.
         Never: slurs; jokes about race, ethnicity, religion, gender, sexuality, disability or body size; sexual remarks about a person; threats or wishing harm. If a moment shows a child, roast the situation or the adults, not the child.
 
-        {{InsultRule(mix)}}{{LynchRule(mix)}}
+        {{InsultRule(mix)}}{{ClicheRule}}{{PersonaRule(mix)}}{{LynchRule(mix)}}
         Each joke: one or two sentences, at most 14 words, written to be said aloud. No emoji, no hashtags, no stage directions, no quotation marks.
         Spread the jokes across the clip, in time order, at most one per moment. Skip moments with nothing to mock.
         Go for the most specific detail of each moment: the exact thing done, held or said, not a general remark about it.
@@ -90,6 +125,33 @@ public sealed partial class RoastService : IVideoRoast, IDisposable
         For every joke also write an alternative: a second, different joke for the same moment, from another angle.
         Answer {"jokes":[{"moment": <index of the moment>, "text": "<the joke>", "alternative": "<another joke>"}]}.
         """;
+
+    /// <summary>Tired LLM phrases banned from roasts so jokes sound like a real comic instead of a chatbot.</summary>
+    internal static readonly string[] BannedCliches =
+    [
+        "truly groundbreaking", "plot twist", "main character energy", "living rent-free", "rent free",
+        "tell me you", "nobody asked", "not all heroes", "bold strategy", "chef's kiss", "who hurt you",
+        "big yikes", "it's giving",
+    ];
+
+    internal const string ClicheRule =
+        "\nBanned clichés (never use any of these phrases): truly groundbreaking, plot twist, main character energy, rent-free, tell me you, nobody asked, not all heroes, bold strategy, chef's kiss, who hurt you, big yikes, it's giving.";
+
+    internal static bool ContainsCliche(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+        return BannedCliches.Any(c => text.Contains(c, StringComparison.OrdinalIgnoreCase));
+    }
+
+    internal static string PersonaRule(MemeMix mix) => mix.Style switch
+    {
+        "roastbattle" => "\nVoice: Comedy Central / Kill Tony roast battle. Ruthless, crass, fast punchlines tearing apart choices, ego, and delusion with zero politeness.",
+        "tabloid" => "\nVoice: deadpan satirical breaking-news anchor (The Onion / cable-news outrage). Mock fake outrage, politicians, influencers, and corporate PR spin.",
+        "podbro" => "\nVoice: unhinged alpha-podcast / crypto-bro / conspiracy rant treating totally mundane footage like a life-or-death hustle lesson.",
+        "commentsection" => "\nVoice: savage Reddit / TikTok top-comment dissecting every awkward micro-expression, lie, and coping mechanism.",
+        _ => "",
+    };
 
     /// <summary>The David Lynch style: the heckler as a figure from a dream, the burns as calm riddles.</summary>
     internal static string LynchRule(MemeMix mix) => mix.Style == "lynch"
@@ -103,7 +165,7 @@ public sealed partial class RoastService : IVideoRoast, IDisposable
         0 => CleanJokeRubric,
         >= 3 => JokeRubric,
         _ => SomeSwearingRubric,
-    }) + (mix.Meanness >= InsultFrom ? " " + InsultRubric : "");
+    }) + (mix.Meanness >= InsultFrom ? " " + InsultRubric : "") + " Penalize generic AI clichés (plot twist, rent-free, main character energy, nobody asked, chef's kiss, big yikes).";
 
     /// <summary>From "Sarcastic" up the roast is an insult roast; below it, teasing is the point.</summary>
     private const int InsultFrom = 2;
@@ -122,7 +184,8 @@ public sealed partial class RoastService : IVideoRoast, IDisposable
 
     /// <summary>What the critic is told it is reading, so a set with no insults in it is sent back.</summary>
     internal static string CriticTask(MemeMix mix) => "Roast jokes, each spoken over one moment of a video clip"
-        + (mix.Meanness >= InsultFrom ? ". This is an insult roast: a line that insults nobody is a weak line, and a set with any such line scores 5 or less" : "");
+        + (mix.Meanness >= InsultFrom ? ". This is an insult roast: a line that insults nobody is a weak line, and a set with any such line scores 5 or less" : "")
+        + ". Any tired AI cliché (plot twist, rent-free, main character energy, nobody asked, chef's kiss, big yikes) scores 5 or less.";
 
     internal static string RubricFor(bool crude) => RubricFor(MemeMix.FromCrude(crude));
 
@@ -207,7 +270,10 @@ public sealed partial class RoastService : IVideoRoast, IDisposable
         bool narrated,
         CancellationToken ct,
         MemeMix? mix = null,
-        bool childIsIt = false)
+        bool childIsIt = false,
+        string? topicalBrief = null,
+        string? userContext = null,
+        IReadOnlyList<string>? callbacks = null)
     {
         var moments = Moments(labels, transcript);
         if (moments.Count == 0)
@@ -216,7 +282,7 @@ public sealed partial class RoastService : IVideoRoast, IDisposable
         mix ??= MemeMix.FromCrude(true);
         if (mix.Jokes == 0)
             return null;
-        var jokes = await WriteJokesAsync(mediaId, moments, durationSeconds, narrated, mix, childIsIt, ct);
+        var jokes = await WriteJokesAsync(mediaId, moments, durationSeconds, narrated, mix, childIsIt, topicalBrief, userContext, callbacks, ct);
         if (jokes.Count == 0)
             return null;
 
@@ -285,7 +351,8 @@ public sealed partial class RoastService : IVideoRoast, IDisposable
             .Take(MaxMoments)];
 
     private async Task<List<(long AtMs, string Text)>> WriteJokesAsync(
-        MediaId mediaId, List<(double AtSeconds, string What)> moments, double durationSeconds, bool narrated, MemeMix mix, bool childIsIt, CancellationToken ct)
+        MediaId mediaId, List<(double AtSeconds, string What)> moments, double durationSeconds, bool narrated,
+        MemeMix mix, bool childIsIt, string? topicalBrief, string? userContext, IReadOnlyList<string>? callbacks, CancellationToken ct)
     {
         var inv = CultureInfo.InvariantCulture;
         // By the roast-lines level. This used to be one per seven seconds whatever the level said, so
@@ -299,11 +366,18 @@ public sealed partial class RoastService : IVideoRoast, IDisposable
             .Append(narrated ? NarratorBrief : "")
             .Append(TargetBrief(mix.Target) ?? (childIsIt ? KidsBrief : ""))
             .Append(childIsIt ? "If you mention the little child, call it \"it\" or \"the little one\", never he, she, they, him, her, his, bro, boy, girl or king.\n" : "")
+            .Append(string.IsNullOrWhiteSpace(topicalBrief) ? "" : $"Current culture & news (weave in a sharp topical reference if it genuinely fits, never force it): {topicalBrief.Trim()}\n")
+            .Append(string.IsNullOrWhiteSpace(userContext) ? "" : $"Inside jokes & roast targets supplied by the owner (work these in naturally): {userContext.Trim()}\n")
+            .Append(callbacks is { Count: > 0 } ? $"Running gags from earlier clips in this movie — bring one back with an escalating twist if it lands: {string.Join(" / ", callbacks.Take(4))}\n" : "")
             .Append("\nMoments:\n");
         for (var i = 0; i < moments.Count; i++)
             prompt.Append(inv, $"[{i}] t={moments[i].AtSeconds:0.0}s {moments[i].What}\n");
 
         var jokes = ReadJokes(await AskAsync(prompt.ToString()), moments, candidates);
+        // Avoid tired AI clichés when a non-cliché alternative exists.
+        jokes = [.. jokes.Select(j => ContainsCliche(j.Text) && !string.IsNullOrWhiteSpace(j.Alternative) && !ContainsCliche(j.Alternative)
+            ? j with { Text = j.Alternative!, Alternative = j.Text }
+            : j)];
         List<(long AtMs, string Text)> picked = _judge is null ? [.. jokes.Select(j => (j.AtMs, j.Text))] : await PickJokesAsync(_judge, jokes, mix, max, ct);
         if (picked.Count == 0)
             return picked;

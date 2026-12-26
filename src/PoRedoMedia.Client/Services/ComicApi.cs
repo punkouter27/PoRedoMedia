@@ -23,4 +23,25 @@ public sealed class ComicApi(HttpClient http)
             ? (await response.Content.ReadFromJsonAsync(WireJson.Default.ComicJobDto), null)
             : (null, await MediaApi.ReasonAsync(response));
     }
+
+    public async Task CancelAsync()
+    {
+        using var response = await http.DeleteAsync("api/comics/job");
+    }
+
+    public async Task<ComicDraftReply> DraftAsync(ComicRequest request)
+    {
+        using var response = await http.PostAsJsonAsync("api/comics/draft", request, WireJson.Default.ComicRequest);
+        return response.IsSuccessStatusCode
+            ? await response.Content.ReadFromJsonAsync(WireJson.Default.ComicDraftReply) ?? new(null, "Nothing came back.")
+            : new(null, await MediaApi.ReasonAsync(response));
+    }
+
+    public async Task<(ComicJobDto? Job, string? Error)> RegeneratePanelAsync(ComicRegeneratePanelRequest request)
+    {
+        using var response = await http.PostAsJsonAsync("api/comics/panel", request, WireJson.Default.ComicRegeneratePanelRequest);
+        return response.IsSuccessStatusCode
+            ? (await response.Content.ReadFromJsonAsync(WireJson.Default.ComicJobDto), null)
+            : (null, await MediaApi.ReasonAsync(response));
+    }
 }

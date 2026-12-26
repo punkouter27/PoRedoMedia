@@ -120,6 +120,13 @@ public static class MovieEndpoints
 
         group.MapPost("/{id}/edits", (string id, MovieEdit edit, ClaimsPrincipal user, MovieStudios studios) =>
             With(studios, user, id, (studio, open) => (studio.Apply(open, edit), null)));
+        group.MapPost("/{id}/clips/{clipId:guid}/preview", async (string id, Guid clipId, ClaimsPrincipal user, MovieStudios studios, CancellationToken ct) =>
+        {
+            var studio = studios.For(UserId.From(user));
+            if (studio.Open(id) is not { } open) return Results.NotFound();
+            var (url, error) = await studio.ClipPreviewAsync(open, clipId, ct);
+            return error is null ? Results.Ok(new MovieReply(null, Url: url)) : Refused(error);
+        });
         group.MapPost("/{id}/undo", (string id, ClaimsPrincipal user, MovieStudios studios) => With(studios, user, id, (studio, open) => (studio.Undo(open), null)));
         group.MapPost("/{id}/redo", (string id, ClaimsPrincipal user, MovieStudios studios) => With(studios, user, id, (studio, open) => (studio.Redo(open), null)));
 
@@ -145,6 +152,13 @@ public static class MovieEndpoints
         group.MapPost("/{id}/clean", (string id, ClaimsPrincipal user, MovieStudios studios) =>
             With(studios, user, id, (studio, open) => studio.IsWorking ? (MovieStudio.Busy, null) : (null, studio.CleanMedia(open))));
 
+        group.MapGet("/youtube/status", (ClaimsPrincipal user, MovieStudios studios) =>
+            new YouTubeConnectionDto(studios.For(UserId.From(user)).YouTubeConnected));
+        group.MapDelete("/youtube/connection", (ClaimsPrincipal user, MovieStudios studios) =>
+        {
+            studios.For(UserId.From(user)).DisconnectYouTube();
+            return Results.NoContent();
+        });
         group.MapPost("/{id}/youtube", (string id, MovieUploadRequest upload, IValidator<MovieUploadRequest> uploadRules, HttpRequest request, ClaimsPrincipal user, MovieStudios studios) =>
         {
             if (Invalid.Check(uploadRules, upload) is { } invalid) return invalid;
@@ -198,6 +212,8 @@ public static class MovieEndpoints
         [".flac"] = "audio/flac",
         [".ogg"] = "audio/ogg",
         [".txt"] = "text/plain; charset=utf-8",
+        [".srt"] = "application/x-subrip; charset=utf-8",
+        [".vtt"] = "text/vtt; charset=utf-8",
     };
 
     /// <summary>A media file, with ranges so a player can seek. Anything that is not media the browser plays or shows is not served.</summary>

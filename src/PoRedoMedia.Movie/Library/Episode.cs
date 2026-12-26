@@ -132,7 +132,8 @@ public sealed record Episode(
     IReadOnlyList<Shot>? Shots = null,
     string? RoastVoice = null,
     bool CrudeRoast = false,
-    string? MemeLevels = null)
+    string? MemeLevels = null,
+    string? RoastContext = null)
 {
     public CaptionStyle Captions { get; init; } = Captions ?? new();
 

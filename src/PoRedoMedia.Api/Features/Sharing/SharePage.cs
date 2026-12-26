@@ -31,6 +31,31 @@ internal static class SharePage
             $"""<meta property="og:title" content="{title}"><meta property="og:url" content="{url}"><meta property="og:site_name" content="PoRedoMedia">{preview}""");
     }
 
+    public static string RenderBundle(ShareBundle bundle, IReadOnlyList<MediaItem> items, string url, int views)
+    {
+        var encode = HtmlEncoder.Default;
+        var title = encode.Encode(bundle.Title);
+        var cards = new System.Text.StringBuilder();
+        foreach (var item in items)
+        {
+            var itemTitle = encode.Encode(item.Title);
+            var mediaHtml = item.Kind switch
+            {
+                MediaKind.Image => $"""<img src="{url}/{item.Id}/content" alt="{itemTitle}" loading="lazy">""",
+                MediaKind.Video => $"""<video src="{url}/{item.Id}/content" poster="{url}/{item.Id}/thumb" controls playsinline preload="metadata"></video>""",
+                _ => $"""<audio src="{url}/{item.Id}/content" controls></audio>""",
+            };
+            var textHtml = item.Text is not null ? $"<pre>{encode.Encode(item.Text)}</pre>" : "";
+            cards.Append(System.Globalization.CultureInfo.InvariantCulture, $"""<article class="card"><h2>{itemTitle}</h2>{mediaHtml}{textHtml}</article>""");
+        }
+        var body = $"<h1>{title}</h1><p>{items.Count} {(items.Count == 1 ? "item" : "items")} · {views} {(views == 1 ? "view" : "views")}</p><div class=\"grid\">{cards}</div>";
+        var firstVisual = items.FirstOrDefault(i => i.Kind != MediaKind.Audio);
+        var preview = firstVisual is null ? "" : $"""<meta property="og:image" content="{url}/{firstVisual.Id}/{(firstVisual.Kind == MediaKind.Image ? "content" : "thumb")}">""";
+        return Shell(
+            title, body,
+            $"""<meta property="og:title" content="{title}"><meta property="og:url" content="{url}"><meta property="og:site_name" content="PoRedoMedia">{preview}""");
+    }
+
     public static string Shell(string title, string body, string head) => $$"""
         <!DOCTYPE html>
         <html lang="en">
@@ -44,6 +69,9 @@ internal static class SharePage
         body { margin: 0; padding: 1.5rem 1rem; background: #f4f5f7; color: #16181d; font: 16px/1.5 system-ui, sans-serif; }
         main { max-width: 960px; margin: 0 auto; }
         h1 { font-size: 1.4rem; overflow-wrap: anywhere; }
+        h2 { font-size: 1.05rem; margin: 0 0 .5rem; overflow-wrap: anywhere; }
+        .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+        .card { background: #fff; border-radius: 8px; padding: .9rem; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
         img, video { max-width: 100%; max-height: 80vh; border-radius: 6px; background: #e3e6eb; }
         audio { width: 100%; }
         pre { white-space: pre-wrap; font: inherit; }

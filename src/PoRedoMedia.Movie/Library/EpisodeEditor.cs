@@ -161,6 +161,14 @@ public static class EpisodeEditor
     /// <summary>Whether the clip goes through Meme-ify before it is joined into the movie.</summary>
     public static Episode SetMemes(Episode episode, Guid clipId, bool on) => Update(episode, clipId, clip => clip.NoMemes == !on ? clip : clip with { NoMemes = !on });
 
+    /// <summary>Whether the clip plays its own sound instead of AI narration.</summary>
+    public static Episode SetOwnSound(Episode episode, Guid clipId, bool ownSound) =>
+        Update(episode, clipId, clip => clip.OwnSound == ownSound ? clip : clip with { OwnSound = ownSound });
+
+    /// <summary>Whether word-synced captions are burned into rendered clips.</summary>
+    public static Episode SetBurnCaptions(Episode episode, bool burnCaptions) =>
+        episode.Captions.BurnCaptions == burnCaptions ? episode : episode with { Captions = episode.Captions with { BurnCaptions = burnCaptions } };
+
     /// <summary>Sets the roast voice for the movie ("Off", "Comic", "Neural", "Rap"), or null for the series default.</summary>
     public static Episode SetRoastVoice(Episode episode, string? voice) =>
         episode.RoastVoice == voice ? episode : episode with { RoastVoice = voice };
@@ -172,6 +180,13 @@ public static class EpisodeEditor
     /// <summary>Sets how much Meme-ify adds to each clip, as the five digits of a meme mix.</summary>
     public static Episode SetMemeLevels(Episode episode, string levels) =>
         episode.MemeLevels == levels ? episode : episode with { MemeLevels = levels };
+
+    /// <summary>Sets optional user-supplied inside jokes, names, or topical roast context for the episode.</summary>
+    public static Episode SetRoastContext(Episode episode, string? context)
+    {
+        var cleaned = string.IsNullOrWhiteSpace(context) ? null : context.Trim();
+        return episode.RoastContext == cleaned ? episode : episode with { RoastContext = cleaned };
+    }
 
     /// <summary>Sets the music played under the narration; null takes it away.</summary>
     public static Episode SetMusic(Episode episode, string? path) => episode.MusicPath == path ? episode : episode with { MusicPath = path };

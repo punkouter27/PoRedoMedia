@@ -72,7 +72,8 @@ public sealed record MoviePreviewDto(string Url, MovieMarkDto[] Marks, double Se
 /// <summary>What goes with the finished video when it is uploaded.</summary>
 public sealed record MoviePublishDto(
     string? MasterUrl, string? MasterName, string? MasterSize, string Title, string Description, string Tags, string Chapters,
-    string? ThumbnailUrl, string[] ThumbnailChoices, string? VideoLink, YouTubeEventDto[]? YouTube = null);
+    string? ThumbnailUrl, string[] ThumbnailChoices, string? VideoLink, YouTubeEventDto[]? YouTube = null,
+    string? SrtUrl = null, string? VttUrl = null);
 
 /// <summary>
 /// One thing done on YouTube for a movie, newest last: kept beside the movie, so what is on the channel is known after
@@ -93,7 +94,8 @@ public sealed record MovieDto(
     string Id, string Title, string Topic, int Number, string Show, string Structure, string Look,
     MovieClipDto[] Clips, double RuntimeSeconds, string Meta, bool CanUndo, bool CanRedo, string? MusicName,
     int PicturesToMake, bool HasDraftPictures, bool OffSeriesLook, MoviePreviewDto? Preview, MoviePublishDto Publish,
-    string[] SpendLines, string? RoastVoice = null, bool CrudeRoast = false, string? Mix = null, string? Narrator = null);
+    string[] SpendLines, string? RoastVoice = null, bool CrudeRoast = false, string? Mix = null, string? Narrator = null,
+    bool BurnCaptions = false, string? RoastContext = null);
 
 /// <summary>The one long job a user has under way, or the one that just ended.</summary>
 /// <param name="State">"running", "done", "stopped" or "failed".</param>
@@ -106,8 +108,8 @@ public sealed record MovieJobDto(
 /// <summary>What comes back from anything that changes a movie: the movie, and what to tell the user.</summary>
 public sealed record MovieReply(MovieDto? Movie, string? Status = null, string? Error = null, string? Url = null);
 
-/// <summary>One of the owner's films, picked from the Library, with what it shows.</summary>
-public sealed record MovieFilmDto(Guid MediaId, string Note, bool OwnSound);
+/// <summary>One of the owner's films, picked from the Library, with what it shows and optional trim bounds in seconds.</summary>
+public sealed record MovieFilmDto(Guid MediaId, string Note, bool OwnSound, double? TrimStartSeconds = null, double? TrimEndSeconds = null);
 
 /// <summary>What a new movie is written from. A typed <paramref name="Title"/> replaces the one the script writer gives it.</summary>
 /// <param name="Auto">
@@ -120,7 +122,7 @@ public sealed record MovieFilmDto(Guid MediaId, string Note, bool OwnSound);
 public sealed record MovieLessonRequest(
     string Show, string Structure, string Topic, string Second, int Number, MovieFilmDto[] Films, string? ExportPreset = null,
     string? RoastVoice = null, bool CrudeRoast = false, string? Title = null, string? Mix = null, string? Narrator = null,
-    bool Auto = false, string? Cut = null, string? Format = null)
+    bool Auto = false, string? Cut = null, string? Format = null, bool BurnCaptions = false, string? RoastContext = null)
 {
     public const string BestParts = "best", WholeFilms = "whole";
     public const string FullFormat = "full", ShortFormat = "short", AutoFormat = "auto";
@@ -145,8 +147,12 @@ public sealed record MoviePrefsDto(decimal MonthlyBudget, bool DraftPictures, st
 
 /// <param name="Replace">A video on the channel (its link or id) that this upload replaces: it is deleted once the new one is up.</param>
 /// <param name="DeleteOnly">Upload nothing: only delete <paramref name="Replace"/> from the channel.</param>
+/// <param name="RememberConnection">When true, ask Google for an offline refresh token and store it protected for future uploads.</param>
 public sealed record MovieUploadRequest(string Title, string Description, string Tags, string Privacy, DateTimeOffset? PublishAt,
-    string? Replace = null, bool DeleteOnly = false);
+    string? Replace = null, bool DeleteOnly = false, bool RememberConnection = false);
+
+/// <summary>Whether the signed-in user has a remembered YouTube connection on this server.</summary>
+public sealed record YouTubeConnectionDto(bool Connected);
 
 /// <summary>
 /// A YouTube video's id from what the user pastes: any of its links (watch, youtu.be, Shorts, live, YouTube Studio) or

@@ -29,6 +29,30 @@ public static class ComicEndpoints
         group.MapGet("/job", (ClaimsPrincipal user, ComicStudio studio) =>
             studio.Job(UserId.From(user)) is { } job ? Results.Ok(job) : Results.NoContent());
 
+        group.MapDelete("/job", (ClaimsPrincipal user, ComicStudio studio) =>
+        {
+            studio.Cancel(UserId.From(user));
+            return Results.NoContent();
+        });
+
+        group.MapPost("/draft", async (ComicRequest request, IValidator<ComicRequest> rules, ComicStudio studio, CancellationToken ct) =>
+        {
+            if (Invalid.Check(rules, request) is { } invalid)
+                return invalid;
+            return Results.Ok(await studio.DraftAsync(request, ct));
+        });
+
+        group.MapPost("/panel", async (ComicRegeneratePanelRequest request, ClaimsPrincipal user, ComicStudio studio, CancellationToken ct) =>
+        {
+            var (job, error, status) = await studio.RegeneratePanelAsync(UserId.From(user), request, ct);
+            return job is not null ? Results.Ok(job) : Results.Problem(detail: error, statusCode: status);
+        });
+
+        group.MapGet("/panel/{index:int}", (int index, ClaimsPrincipal user, ComicStudio studio) =>
+            studio.PanelPng(UserId.From(user), index) is { } path
+                ? Results.File(path, "image/png")
+                : Results.NotFound());
+
         group.MapPost("/", async (ComicRequest request, IValidator<ComicRequest> rules, ClaimsPrincipal user, ComicStudio studio, CancellationToken ct) =>
         {
             if (Invalid.Check(rules, request) is { } invalid)

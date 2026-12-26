@@ -30,10 +30,14 @@ public sealed partial class MovieStudio
                 "robotView" => Edit(open, e => EpisodeEditor.SetRobotView(e, Clip(), edit.Flag == true)),
                 "removeMusic" => Edit(open, e => EpisodeEditor.SetMusic(e, null)),
                 "memes" => Edit(open, e => EpisodeEditor.SetMemes(e, Clip(), edit.Flag != false)),
+                "dialogue" => EditDialogue(open, Clip(), edit.Text),
+                "ownSound" => Edit(open, e => EpisodeEditor.SetOwnSound(e, Clip(), edit.Flag == true)),
+                "burnCaptions" => Edit(open, e => EpisodeEditor.SetBurnCaptions(e, edit.Flag == true)),
                 "roastVoice" => NormalizeRoastVoice(edit.Text) is { } voice ? Edit(open, e => EpisodeEditor.SetRoastVoice(e, voice)) : "That roast voice is not known.",
                 "crudeRoast" => Edit(open, e => EpisodeEditor.SetCrudeRoast(e, edit.Flag == true)),
                 "narrator" => Edit(open, e => e with { Clips = [.. e.Clips.Select(c => c with { Narrator = NarratorChoice.Parse(edit.Text) is var n && n != NarratorChoice.Default ? n.Encode() : null })] }),
                 "memeMix" => MemeMix.Parse(edit.Text) is { } mix ? Edit(open, e => EpisodeEditor.SetMemeLevels(e, mix.Encode())) : "Those meme levels are not known.",
+                "roastContext" => Edit(open, e => EpisodeEditor.SetRoastContext(e, edit.Text)),
                 "seriesLook" => UseSeriesLook(open),
                 _ => "That change is not known.",
             };
@@ -42,6 +46,16 @@ public sealed partial class MovieStudio
         {
             return e.Message;
         }
+    }
+
+    private string? EditDialogue(OpenMovie open, Guid clipId, string? text)
+    {
+        var clip = open.Episode.Clips.FirstOrDefault(c => c.Id == clipId);
+        if (clip is null) return "This clip is no longer in the movie.";
+        var cleaned = (text ?? "").Trim();
+        if (cleaned.Length == 0 && !clip.OwnSound)
+            return "Dialogue cannot be empty for a narrated clip.";
+        return Edit(open, e => EpisodeEditor.SetDialogue(e, clipId, cleaned, stale: false));
     }
 
     private string? Duplicate(OpenMovie open, Guid clipId)

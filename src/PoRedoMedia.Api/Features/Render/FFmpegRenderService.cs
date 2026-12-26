@@ -121,7 +121,9 @@ public sealed partial class FFmpegRenderService : IMediaToolkit, IDisposable
                 job.AspectRatio,
                 job.TrimStartSeconds,
                 sourceVolume: job.SoundsUnderDb > 0 ? 1.0 : 0.85,
-                captionFontSize: job.CaptionFontSize);
+                captionFontSize: job.CaptionFontSize,
+                dramaticSilence: job.DramaticSilence,
+                bassBoost: job.BassBoost);
 
             _logger.LogDebug("FFmpeg args: {Args}", args);
 

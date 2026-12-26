@@ -93,9 +93,89 @@
 @if (Functions.Contains(MediaFunction.Restyle))
 {
     <RadzenFieldset Text="Restyle" AllowCollapse="false" class="rz-mt-2">
-        <RadzenFormField Text="Describe the new look (optional)" class="po-fill">
+        <div class="recipe-picker">
+            <RadzenSelectBar TValue="string" Value="@_recipeCategory" Change="@(v => _recipeCategory = v)" Size="ButtonSize.ExtraSmall" aria-label="Style categories" class="recipe-cats">
+                <Items>
+                    @foreach (var category in StyleRecipeCatalog.Categories)
+                    {
+                        <RadzenSelectBarItem Text="@category" Value="@category" />
+                    }
+                </Items>
+            </RadzenSelectBar>
+            <div class="recipe-grid" role="group" aria-label="Style recipes">
+                @foreach (var recipe in FilteredRecipes)
+                {
+                    var selected = Get(RunOptions.RestyleStyle) == recipe.Id;
+                    <RadzenButton ButtonStyle="@(selected ? ButtonStyle.Primary : ButtonStyle.Base)" Variant="@(selected ? Variant.Filled : Variant.Outlined)"
+                                  Size="ButtonSize.Small" class="recipe-card" Click="@(() => SelectRecipeAsync(recipe.Id))" title="@recipe.Description">
+                        <span class="recipe-title">@recipe.Title</span>
+                        <span class="recipe-cat">@recipe.Category</span>
+                    </RadzenButton>
+                }
+            </div>
+        </div>
+        <RadzenFormField Text="Describe the new look (optional, overrides recipe)" class="po-fill rz-mt-2">
             <RadzenTextBox Value="@Get(RunOptions.RestylePrompt)" MaxLength="400" aria-label="Describe the new look" Change="@(v => Set(RunOptions.RestylePrompt, v))" />
         </RadzenFormField>
+    </RadzenFieldset>
+}
+
+@if (Functions.Contains(MediaFunction.MemeCaption))
+{
+    var memeMode = Get(RunOptions.MemeMode) == RunOptions.MemeModeText ? RunOptions.MemeModeText : RunOptions.MemeModeAi;
+    <RadzenFieldset Text="Meme caption" AllowCollapse="false" class="rz-mt-2">
+        <RadzenStack Gap="0.5rem">
+            <RadzenSelectBar TValue="string" Value="@memeMode" Change="@(v => Set(RunOptions.MemeMode, v))" Size="ButtonSize.Small" aria-label="Caption mode">
+                <Items>
+                    <RadzenSelectBarItem Text="AI writes it" Value="@RunOptions.MemeModeAi" />
+                    <RadzenSelectBarItem Text="Write my own" Value="@RunOptions.MemeModeText" />
+                </Items>
+            </RadzenSelectBar>
+            @if (memeMode == RunOptions.MemeModeText)
+            {
+                <RadzenFormField Text="Top text" class="po-fill">
+                    <RadzenTextBox Value="@Get(RunOptions.MemeTop)" MaxLength="120" aria-label="Top meme text" Change="@(v => Set(RunOptions.MemeTop, v))" />
+                </RadzenFormField>
+                <RadzenFormField Text="Bottom text" class="po-fill">
+                    <RadzenTextBox Value="@Get(RunOptions.MemeBottom)" MaxLength="120" aria-label="Bottom meme text" Change="@(v => Set(RunOptions.MemeBottom, v))" />
+                </RadzenFormField>
+            }
+        </RadzenStack>
+    </RadzenFieldset>
+}
+
+@if (Functions.Contains(MediaFunction.RapRoast))
+{
+    var intensity = Get(RunOptions.RoastIntensity) is { Length: > 0 } saved ? saved : nameof(RoastIntensity.Nuclear);
+    var roastStyle = Get(RunOptions.RoastStyle) == "rap" ? "rap" : "standup";
+    var explicitOn = Get(RunOptions.RoastExplicit) != "0";
+    <RadzenFieldset Text="Rap roast" AllowCollapse="false" class="rz-mt-2">
+        <RadzenStack Gap="0.6rem">
+            <div class="roast-opt-row">
+                <RadzenLabel Text="Intensity" />
+                <RadzenSelectBar TValue="string" Value="@intensity" Change="@(v => Set(RunOptions.RoastIntensity, v))" Size="ButtonSize.ExtraSmall" aria-label="Roast intensity">
+                    <Items>
+                        @foreach (var level in Enum.GetNames<RoastIntensity>())
+                        {
+                            <RadzenSelectBarItem Text="@level" Value="@level" />
+                        }
+                    </Items>
+                </RadzenSelectBar>
+            </div>
+            <div class="roast-opt-row">
+                <RadzenLabel Text="Delivery" />
+                <RadzenSelectBar TValue="string" Value="@roastStyle" Change="@(v => Set(RunOptions.RoastStyle, v))" Size="ButtonSize.ExtraSmall" aria-label="Roast delivery">
+                    <Items>
+                        <RadzenSelectBarItem Text="Stand-up" Value="@("standup")" />
+                        <RadzenSelectBarItem Text="Rap battle" Value="@("rap")" />
+                    </Items>
+                </RadzenSelectBar>
+            </div>
+            <div class="roast-opt-row">
+                <RadzenSwitch Name="roast-explicit" Value="@explicitOn" Change="@(v => Set(RunOptions.RoastExplicit, v ? "1" : "0"))" />
+                <RadzenLabel Text="Allow swearing" Component="roast-explicit" />
+            </div>
+        </RadzenStack>
     </RadzenFieldset>
 }
 
@@ -120,6 +200,20 @@
     private List<bool> _bulkTicked = [];
     private string _bulkSaved = "";
     private int? _bulkEditing;
+    private string _recipeCategory = "All";
+
+    private IEnumerable<StyleRecipe> FilteredRecipes =>
+        _recipeCategory == "All" ? StyleRecipeCatalog.All : StyleRecipeCatalog.All.Where(r => r.Category == _recipeCategory);
+
+    private Task SelectRecipeAsync(string id)
+    {
+        if (Get(RunOptions.RestyleStyle) == id)
+        {
+            Options.Remove(RunOptions.RestyleStyle);
+            return Changed.InvokeAsync();
+        }
+        return Set(RunOptions.RestyleStyle, id);
+    }
 
     protected override async Task OnParametersSetAsync()
     {

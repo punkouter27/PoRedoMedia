@@ -81,7 +81,8 @@ public sealed class MockVideoRoast(FFmpegProcess ffmpeg, BlobStorageService blob
 {
     public async Task<RoastTrack?> GenerateAsync(
         MediaId mediaId, string voice, IReadOnlyList<SceneLabel> labels, IReadOnlyList<TranscriptSegmentDto> transcript,
-        double durationSeconds, bool narrated, CancellationToken ct, MemeMix? mix = null, bool childIsIt = false)
+        double durationSeconds, bool narrated, CancellationToken ct, MemeMix? mix = null, bool childIsIt = false,
+        string? topicalBrief = null, string? userContext = null, IReadOnlyList<string>? callbacks = null)
     {
         var clip = Path.Combine(Path.GetTempPath(), $"poredomedia-mockroast-{Guid.NewGuid():N}.mp3");
         try

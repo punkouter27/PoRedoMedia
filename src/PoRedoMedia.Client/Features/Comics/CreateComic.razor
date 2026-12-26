@@ -65,14 +65,78 @@
                 {
                     <RadzenButton Text="Try the example" Variant="Variant.Text" Click="UseExample" disabled="@Busy" />
                 }
+                <RadzenButton Text="@(_drafting ? "Writing script…" : "Preview script")" Icon="edit_note" Variant="Variant.Outlined"
+                              Click="PreviewScriptAsync" IsBusy="_drafting" Disabled="@(Busy || _drafting || _form.Conversation.Trim().Length < ComicRequest.MinLength)"
+                              title="Draft the script and cast first so you can tweak scenes and dialogue before paying to draw the panels." />
                 @* Disabled while it is being sent and while a comic is made, so one press is one comic. *@
                 <RadzenButton Text="@(_starting ? "Starting…" : "Make comic")" Icon="auto_stories" ButtonStyle="ButtonStyle.Primary" ButtonType="ButtonType.Submit"
-                              Disabled="@(Busy || !_config.Available)" IsBusy="_starting"
+                              Disabled="@(Busy || _drafting || !_config.Available)" IsBusy="_starting"
                               title="Uses one of today's runs. A comic takes a minute or two." />
             </div>
             <span class="comic-hint">No need to tidy it up: timestamps, headers, signatures and quoted replies are fine. The story keeps what happened, sums up runs of messages in a line or two, and plays it for laughs. It uses one of today's runs.</span>
         </EditForm>
         </RadzenCard>
+
+        @if (_draft is { } draft)
+        {
+            <RadzenCard class="comic-draft po-glass" aria-label="Script preview">
+                <div class="comic-row">
+                    <h2 class="comic-title">Preview &amp; edit script</h2>
+                    <span class="comic-grow"></span>
+                    <RadzenButton Text="Discard" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => _draft = null)" Disabled="@Busy" />
+                    <RadzenButton Text="Make comic from this script" Icon="auto_stories" ButtonStyle="ButtonStyle.Primary" Size="ButtonSize.Small"
+                                  Click="MakeFromDraftAsync" Disabled="@(Busy || !_config.Available)" IsBusy="_starting" />
+                </div>
+                <RadzenFormField Text="Title" class="po-fill">
+                    <RadzenTextBox @bind-Value="draft.Title" MaxLength="60" aria-label="Comic title" />
+                </RadzenFormField>
+                <RadzenFormField Text="Art style" class="po-fill">
+                    <RadzenTextBox @bind-Value="draft.ArtStyle" MaxLength="200" aria-label="Art style" />
+                </RadzenFormField>
+                @if (draft.Characters.Count > 0)
+                {
+                    <div class="comic-draft-section">
+                        <strong>Cast</strong>
+                        @foreach (var character in draft.Characters)
+                        {
+                            var c = character;
+                            <div class="comic-draft-char">
+                                <span class="comic-draft-name">@c.Name</span>
+                                <RadzenTextBox @bind-Value="c.Look" MaxLength="200" Placeholder="How they look in every panel" class="po-grow" aria-label="@($"{c.Name} appearance")" />
+                            </div>
+                        }
+                    </div>
+                }
+                <div class="comic-draft-section">
+                    <strong>Panels (@draft.Panels.Count)</strong>
+                    @for (var i = 0; i < draft.Panels.Count; i++)
+                    {
+                        var panel = draft.Panels[i];
+                        var pIndex = i + 1;
+                        <div class="comic-draft-panel">
+                            <strong>Panel @pIndex</strong>
+                            <RadzenFormField Text="Scene (no text in picture)" class="po-fill">
+                                <RadzenTextArea @bind-Value="panel.Scene" Rows="2" MaxLength="400" aria-label="@($"Panel {pIndex} scene")" />
+                            </RadzenFormField>
+                            <RadzenFormField Text="Caption (optional)" class="po-fill">
+                                <RadzenTextBox @bind-Value="panel.Caption" MaxLength="140" aria-label="@($"Panel {pIndex} caption")" />
+                            </RadzenFormField>
+                            @foreach (var line in panel.Lines)
+                            {
+                                var l = line;
+                                <div class="comic-draft-char">
+                                    <span class="comic-draft-name">@l.Speaker</span>
+                                    <RadzenTextBox @bind-Value="l.Text" MaxLength="160" class="po-grow" aria-label="@($"{l.Speaker} line in panel {pIndex}")" />
+                                </div>
+                            }
+                            <RadzenFormField Text="Heckler line (optional)" class="po-fill">
+                                <RadzenTextBox @bind-Value="panel.Heckle" MaxLength="90" aria-label="@($"Panel {pIndex} heckler line")" />
+                            </RadzenFormField>
+                        </div>
+                    }
+                </div>
+            </RadzenCard>
+        }
 
         @if (_error is { } error)
         {
@@ -82,7 +146,12 @@
         @if (_job is { Working: true } working)
         {
             <RadzenCard class="comic-progress po-glass" aria-live="polite">
-                <strong>@(working.Title ?? "Your comic")</strong>
+                <div class="comic-row">
+                    <strong>@(working.Title ?? "Your comic")</strong>
+                    <span class="comic-grow"></span>
+                    <RadzenButton Text="Cancel" Icon="cancel" Variant="Variant.Outlined" ButtonStyle="ButtonStyle.Danger" Size="ButtonSize.Small"
+                                  Click="CancelAsync" />
+                </div>
                 <RadzenProgressBar Value="@(working.Progress * 100)" ShowValue="false" aria-label="Progress" />
                 <span class="comic-meta">@working.Step…</span>
             </RadzenCard>
@@ -101,6 +170,26 @@
                 </div>
                 <img class="comic-strip" src="@($"api/media/{strip}/content")" alt="The comic strip: @done.Title" />
                 <video class="comic-video" src="@($"api/media/{video}/content")" controls playsinline preload="metadata"></video>
+                @if (done.PanelUrls is { Length: > 0 } panels)
+                {
+                    <details class="comic-panels-edit">
+                        <summary>Panels (redraw any panel)</summary>
+                        <div class="comic-panels-grid">
+                            @for (var i = 0; i < panels.Length; i++)
+                            {
+                                var idx = i;
+                                var sceneText = GetPanelScene(idx, done);
+                                <div class="comic-panel-card">
+                                    <img src="@panels[idx]" alt="@($"Panel {idx + 1}")" loading="lazy" />
+                                    <RadzenTextBox Value="@sceneText" Change="@(v => _panelOverrides[idx] = v)" MaxLength="400"
+                                                   Placeholder="Optional scene tweak" aria-label="@($"Panel {idx + 1} scene override")" />
+                                    <RadzenButton Text="@($"Redraw panel {idx + 1}")" Icon="refresh" Size="ButtonSize.Small" Variant="Variant.Outlined"
+                                                  Disabled="@(Busy || !_config.Available)" Click="@(() => RedrawPanelAsync(idx))" />
+                                </div>
+                            }
+                        </div>
+                    </details>
+                }
             </section>
         }
     }
@@ -128,14 +217,82 @@
         public string Conversation { get; set; } = "";
     }
 
+    private sealed class EditableCharacter
+    {
+        public string Name { get; set; } = "";
+        public string Look { get; set; } = "";
+        public string Voice { get; set; } = "";
+    }
+
+    private sealed class EditableLine
+    {
+        public string Speaker { get; set; } = "";
+        public string Text { get; set; } = "";
+        public string Delivery { get; set; } = "";
+    }
+
+    private sealed class EditablePanel
+    {
+        public string Scene { get; set; } = "";
+        public string Caption { get; set; } = "";
+        public List<EditableLine> Lines { get; set; } = [];
+        public string Sound { get; set; } = "";
+        public bool Laugh { get; set; }
+        public string Heckle { get; set; } = "";
+        public bool Applause { get; set; }
+    }
+
+    private sealed class EditableScript
+    {
+        public string Title { get; set; } = "";
+        public string ArtStyle { get; set; } = "";
+        public string Music { get; set; } = "";
+        public List<EditableCharacter> Characters { get; set; } = [];
+        public List<EditablePanel> Panels { get; set; } = [];
+
+        public static EditableScript From(ComicScriptDto dto) => new()
+        {
+            Title = dto.Title,
+            ArtStyle = dto.ArtStyle,
+            Music = dto.Music,
+            Characters = [.. dto.Characters.Select(c => new EditableCharacter { Name = c.Name, Look = c.Look, Voice = c.Voice })],
+            Panels = [.. dto.Panels.Select(p => new EditablePanel
+            {
+                Scene = p.Scene,
+                Caption = p.Caption,
+                Lines = [.. p.Lines.Select(l => new EditableLine { Speaker = l.Speaker, Text = l.Text, Delivery = l.Delivery })],
+                Sound = p.Sound,
+                Laugh = p.Laugh,
+                Heckle = p.Heckle,
+                Applause = p.Applause,
+            })],
+        };
+
+        public ComicScriptDto ToDto() => new(
+            Title, ArtStyle, Music,
+            [.. Characters.Select(c => new ComicCharacterDto(c.Name, c.Look, c.Voice))],
+            [.. Panels.Select(p => new ComicPanelDto(
+                p.Scene, p.Caption,
+                [.. p.Lines.Select(l => new ComicLineDto(l.Speaker, l.Text, l.Delivery))],
+                p.Sound, p.Laugh, p.Heckle, p.Applause))]);
+    }
+
     private readonly ComicForm _form = new();
     private EditContext _edit = null!;
     private ComicJobDto? _job;
+    private EditableScript? _draft;
+    private readonly Dictionary<int, string> _panelOverrides = [];
     private string? _error;
     private bool _starting;
+    private bool _drafting;
     private CancellationTokenSource? _polling;
 
     private bool Busy => _starting || _job is { Working: true };
+
+    private string GetPanelScene(int idx, ComicJobDto done) =>
+        _panelOverrides.TryGetValue(idx, out var edited) ? edited
+        : done.Script is { Panels: { } p } && idx < p.Length ? p[idx].Scene
+        : "";
 
     private (decimal About, decimal AtMost)? Estimate =>
         _pricing is { } prices && _form.Conversation.Trim().Length >= ComicRequest.MinLength ? ComicRequest.Estimate(_form.Conversation, _heckler, prices) : null;
@@ -163,7 +320,53 @@
             Poll();
     }
 
-    private async Task MakeAsync()
+    private async Task PreviewScriptAsync()
+    {
+        if (Busy || _drafting)
+            return;
+        _drafting = true;
+        _error = null;
+        try
+        {
+            var reply = await Api.DraftAsync(Request());
+            if (reply.Script is not null)
+                _draft = EditableScript.From(reply.Script);
+            else
+                _error = reply.Error ?? "Could not preview the script.";
+        }
+        finally
+        {
+            _drafting = false;
+        }
+    }
+
+    private Task MakeFromDraftAsync() => MakeAsync(_draft?.ToDto());
+
+    private async Task CancelAsync()
+    {
+        await Api.CancelAsync();
+    }
+
+    private async Task RedrawPanelAsync(int index)
+    {
+        if (Busy)
+            return;
+        _error = null;
+        var overrideScene = _panelOverrides.TryGetValue(index, out var text) && !string.IsNullOrWhiteSpace(text) ? text : null;
+        if (await Dialogs.Confirm(
+                $"Redraw panel {index + 1}? Uses one of today's runs.",
+                "Redraw panel?", new ConfirmOptions { OkButtonText = "Redraw", CancelButtonText = "Not now" }) != true)
+            return;
+        var (job, error) = await Api.RegeneratePanelAsync(new ComicRegeneratePanelRequest(index, overrideScene));
+        _job = job ?? _job;
+        _error = error;
+        if (job is not null)
+            Poll();
+    }
+
+    private Task MakeAsync() => MakeAsync(null);
+
+    private async Task MakeAsync(ComicScriptDto? script)
     {
         if (Busy)
             return;
@@ -176,11 +379,16 @@
                     $"This comic should cost about {cost.About:C2} in AI services (at most {cost.AtMost:C2}), and uses one of today's runs.",
                     "Make the comic?", new ConfirmOptions { OkButtonText = "Make comic", CancelButtonText = "Not now" }) != true)
                 return;
-            var (job, error) = await Api.StartAsync(Request());
+            var request = Request() with { Script = script };
+            var (job, error) = await Api.StartAsync(request);
             _job = job ?? _job;
             _error = error;
             if (job is not null)
+            {
+                _draft = null;
+                _panelOverrides.Clear();
                 Poll();
+            }
         }
         finally
         {
@@ -203,7 +411,7 @@
                 while (await timer.WaitForNextTickAsync(stop))
                 {
                     _job = await Api.JobAsync();
-                    if (_job is { State: "Failed" })
+                    if (_job is { State: "Failed" or "Cancelled" })
                         _error = _job.Error;
                     StateHasChanged();
                     if (_job is not { Working: true })

@@ -7,4 +7,5 @@ namespace PoRedoMedia.Movie.Library;
 /// skipped when read.
 /// </summary>
 /// <param name="AccentColor">#RRGGBB.</param>
-public sealed record CaptionStyle(string AccentColor = "#FFD400");
+/// <param name="BurnCaptions">When true, word-synced dialogue captions are burned onto the rendered clips.</param>
+public sealed record CaptionStyle(string AccentColor = "#FFD400", bool BurnCaptions = false);

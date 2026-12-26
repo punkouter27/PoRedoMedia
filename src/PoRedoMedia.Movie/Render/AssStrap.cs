@@ -20,11 +20,22 @@ public static partial class AssStrap
     /// <param name="accent">The series' accent colour, #RRGGBB.</param>
     /// <param name="portrait">An upright frame.</param>
     /// <param name="strap">The beat's name.</param>
-    public static string Build(string accent, bool portrait, string strap)
+    public static string Build(string accent, bool portrait, string strap) =>
+        Build(accent, portrait, strap, captions: null);
+
+    /// <summary>
+    /// Builds an ASS script containing an optional top-left beat strap and optional bottom-center word-synced captions.
+    /// </summary>
+    public static string Build(
+        string accent, bool portrait, string? strap, IReadOnlyList<WordTiming>? captions,
+        string? fallbackText = null, TimeSpan clipDuration = default)
     {
-        var name = Clean(strap).Trim();
+        var name = Clean(strap ?? "").Trim();
         // The box lets a little through, so the frosted glass the clip draws behind it shows (see EpisodeFFmpegArgs.Glass).
         var tinted = "&H50" + AssColour(IsHexColour(accent) ? accent : "#FFD400")[4..];
+        var chunks = captions is not null || !string.IsNullOrWhiteSpace(fallbackText)
+            ? SubtitleWriter.GroupChunks(captions ?? [], fallbackText ?? "", clipDuration)
+            : [];
         var ass = new StringBuilder()
             .AppendLine("[Script Info]")
             .AppendLine("ScriptType: v4.00+")
@@ -33,12 +44,16 @@ public static partial class AssStrap
             .AppendLine()
             .AppendLine("[V4+ Styles]")
             .AppendLine("Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding")
-            .AppendLine($"Style: Strap,{Fonts.Family("Segoe UI")},{(portrait ? 52 : 44)},{Black},{Black},{tinted},{tinted},-1,0,0,0,100,100,2,0,3,14,0,7,80,80,80,1")
-            .AppendLine()
+            .AppendLine($"Style: Strap,{Fonts.Family("Segoe UI")},{(portrait ? 52 : 44)},{Black},{Black},{tinted},{tinted},-1,0,0,0,100,100,2,0,3,14,0,7,80,80,80,1");
+        if (chunks.Count > 0)
+            ass.AppendLine($"Style: Caption,{Fonts.Family("Segoe UI")},{(portrait ? 64 : 52)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,4,1,2,64,64,{(portrait ? 220 : 72)},1");
+        ass.AppendLine()
             .AppendLine("[Events]")
             .AppendLine("Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text");
         if (name.Length > 0)
             ass.AppendLine($"Dialogue: 1,{Time(TimeSpan.Zero)},{Time(Length)},Strap,,0,0,0,,{{\\fad(200,300)}}{name.ToUpperInvariant()}");
+        foreach (var (start, end, text) in chunks)
+            ass.AppendLine($"Dialogue: 0,{Time(start)},{Time(end)},Caption,,0,0,0,,{Clean(text)}");
         return ass.ToString();
     }
 

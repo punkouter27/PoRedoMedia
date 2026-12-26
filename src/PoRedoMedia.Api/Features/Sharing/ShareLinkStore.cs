@@ -7,13 +7,17 @@ namespace PoRedoMedia.Api.Features.Sharing;
 /// <summary>One share link as stored: what it points at, and how often it was opened.</summary>
 public sealed record ShareLink(string Token, UserId Owner, MediaId Media, DateTimeOffset SharedAt, int Views);
 
+/// <summary>One multi-item share bundle as stored.</summary>
+public sealed record ShareBundle(string Token, UserId Owner, string Title, MediaId[] MediaIds, DateTimeOffset SharedAt, int Views);
+
 /// <summary>
-/// Share links: one row per token, pointing at one gallery item. Anyone holding the link can view
-/// that item until the owner stops sharing it or deletes it.
+/// Share links: one row per token, pointing at one gallery item or a bundle of items. Anyone holding the link can view
+/// it until the owner stops sharing it or deletes it.
 /// </summary>
 public sealed class ShareLinkStore(StorageClients storage) : IShareLinks
 {
     private const string Partition = "share";
+    private const string BundlePartition = "bundle";
     private readonly Lazy<TableClient> _table = new(() => storage.Table(StorageNames.Tables.ShareLinks));
 
     /// <summary>12 characters from 62: about 71 bits, so a link cannot be guessed.</summary>
@@ -66,6 +70,68 @@ public sealed class ShareLinkStore(StorageClients storage) : IShareLinks
         try
         {
             await _table.Value.DeleteEntityAsync(Partition, token, cancellationToken: ct);
+        }
+        catch (RequestFailedException ex) when (ex.Status == 404)
+        {
+            // Already gone.
+        }
+    }
+
+    public Task AddBundleAsync(string token, UserId owner, string title, IReadOnlyList<MediaId> mediaIds, CancellationToken ct) =>
+        _table.Value.AddEntityAsync(new TableEntity(BundlePartition, token)
+        {
+            ["Owner"] = owner.Value,
+            ["Title"] = title,
+            ["MediaIds"] = string.Join(',', mediaIds.Select(m => m.ToString())),
+            ["SharedAt"] = DateTimeOffset.UtcNow,
+        }, ct);
+
+    public async Task<ShareBundle?> GetBundleAsync(string token, CancellationToken ct)
+    {
+        if (token is not { Length: 12 } || !token.All(char.IsAsciiLetterOrDigit))
+            return null;
+
+        var row = await _table.Value.GetEntityIfExistsAsync<TableEntity>(BundlePartition, token, cancellationToken: ct);
+        if (!row.HasValue)
+            return null;
+        var entity = row.Value!;
+        var ids = (entity.GetString("MediaIds") ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => MediaId.TryParse(s, null, out var id) ? (MediaId?)id : null)
+            .OfType<MediaId>()
+            .ToArray();
+        return new ShareBundle(
+            entity.RowKey,
+            new UserId(entity.GetString("Owner")),
+            entity.GetString("Title") ?? "Shared collection",
+            ids,
+            entity.GetDateTimeOffset("SharedAt") ?? entity.Timestamp ?? default,
+            entity.GetInt32("Views") ?? 0);
+    }
+
+    public async Task CountBundleViewAsync(string token, CancellationToken ct)
+    {
+        const string counter = "Views";
+        try
+        {
+            var row = await _table.Value.GetEntityIfExistsAsync<TableEntity>(BundlePartition, token, [counter], ct);
+            if (row.HasValue)
+            {
+                await _table.Value.UpdateEntityAsync(
+                    new TableEntity(BundlePartition, token) { [counter] = (row.Value!.GetInt32(counter) ?? 0) + 1 }, ETag.All, TableUpdateMode.Merge, ct);
+            }
+        }
+        catch (RequestFailedException)
+        {
+            // A counter is not worth failing the page over.
+        }
+    }
+
+    public async Task RevokeBundleAsync(string token, CancellationToken ct = default)
+    {
+        try
+        {
+            await _table.Value.DeleteEntityAsync(BundlePartition, token, cancellationToken: ct);
         }
         catch (RequestFailedException ex) when (ex.Status == 404)
         {

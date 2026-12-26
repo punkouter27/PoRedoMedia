@@ -1,0 +1,84 @@
+@* Trim a clip's start and end seconds before rendering a movie. *@
+@inject DialogService Dialogs
+@inject IJSRuntime JS
+
+<RadzenStack Gap="0.75rem">
+    <video @ref="_video" class="mv-master" src="@Film.Media.Url" controls playsinline preload="metadata" aria-label="Clip preview"></video>
+
+    <div class="mv-row mv-between">
+        <span class="mv-quiet">Selected: @Format(_start) – @Format(_end) (@Format(_end - _start))</span>
+        <span class="mv-quiet">Full length: @Format(_total)</span>
+    </div>
+
+    <div class="mv-row mv-top">
+        <div class="mv-field mv-grow">
+            <RadzenLabel Text="Start (seconds)" Component="mv-trim-start" />
+            <RadzenNumeric Name="mv-trim-start" TValue="double" Value="@_start" Min="0m" Max="@((decimal)Math.Max(0, _end - 2))" Step="0.5"
+                           Change="@(v => OnStartChanged(v))" class="mv-wide" />
+        </div>
+        <div class="mv-field mv-grow">
+            <RadzenLabel Text="End (seconds)" Component="mv-trim-end" />
+            <RadzenNumeric Name="mv-trim-end" TValue="double" Value="@_end" Min="@((decimal)Math.Min(_total, _start + 2))" Max="@((decimal)_total)" Step="0.5"
+                           Change="@(v => OnEndChanged(v))" class="mv-wide" />
+        </div>
+    </div>
+
+    <div class="mv-row mv-between">
+        <span class="mv-row">
+            <RadzenButton Text="Preview selection" Icon="play_arrow" Variant="Variant.Outlined" Size="ButtonSize.Small" Click="PreviewAsync" />
+            <RadzenButton Text="Reset trim" Variant="Variant.Text" Size="ButtonSize.Small" Click="Reset" />
+        </span>
+        <span class="mv-row">
+            <RadzenButton Text="Cancel" Variant="Variant.Text" Click="@(() => Dialogs.Close(null))" />
+            <RadzenButton Text="Save trim" Icon="content_cut" ButtonStyle="ButtonStyle.Primary" Disabled="@(!Valid)" Click="Save" />
+        </span>
+    </div>
+</RadzenStack>
+
+@code {
+    [Parameter, EditorRequired] public MovieFilm Film { get; set; } = null!;
+
+    private ElementReference _video;
+    private double _total;
+    private double _start;
+    private double _end;
+
+    private bool Valid => _end - _start >= 2 && _end - _start <= 122 && _start >= 0 && _end <= _total + 0.1;
+
+    protected override void OnInitialized()
+    {
+        _total = Math.Max(2, Film.Media.DurationSeconds ?? 120);
+        _start = Math.Clamp(Film.TrimStartSeconds ?? 0, 0, Math.Max(0, _total - 2));
+        _end = Math.Clamp(Film.TrimEndSeconds ?? _total, _start + 2, _total);
+    }
+
+    private static string Format(double seconds) => TimeSpan.FromSeconds(Math.Max(0, seconds)).ToString(@"m\:ss");
+
+    private async Task OnStartChanged(double value)
+    {
+        _start = Math.Clamp(value, 0, Math.Max(0, _end - 2));
+        await JS.InvokeVoidAsync("poMedia.seekVideo", _video, _start);
+    }
+
+    private async Task OnEndChanged(double value)
+    {
+        _end = Math.Clamp(value, Math.Min(_total, _start + 2), _total);
+        await JS.InvokeVoidAsync("poMedia.seekVideo", _video, _end);
+    }
+
+    private Task PreviewAsync() => JS.InvokeVoidAsync("poMedia.playRange", _video, _start, _end).AsTask();
+
+    private void Reset()
+    {
+        _start = 0;
+        _end = _total;
+    }
+
+    private void Save()
+    {
+        var full = _start <= 0.05 && _end >= _total - 0.05;
+        Dialogs.Close(full ? new TrimResult(null, null) : new TrimResult(_start, _end));
+    }
+
+    public sealed record TrimResult(double? Start, double? End);
+}

@@ -84,6 +84,24 @@ public static class RunOptions
 
     /// <summary>One style prompt for Bulk styles, index 0 to 9. None sent = the user's saved set.</summary>
     public static string BulkPrompt(int index) => $"BulkStyles.prompt{index}";
+
+    /// <summary>How hard the Rap roast hits ("Gentle", "Roast", "Scorched", "Nuclear"). Absent = Nuclear.</summary>
+    public const string RoastIntensity = "RapRoast.intensity";
+
+    /// <summary>"1" to allow explicit language in Rap roast, "0" to keep it clean. Absent = "1".</summary>
+    public const string RoastExplicit = "RapRoast.explicit";
+
+    /// <summary>Delivery style for Rap roast: "standup" or "rap". Absent = "standup".</summary>
+    public const string RoastStyle = "RapRoast.style";
+
+    /// <summary>User-supplied inside jokes, names, and topical angles for video roasts and the director.</summary>
+    public const string VideoRoastContext = "VideoRoast.context";
+
+    /// <summary>Earlier movie clips' best roast lines (" || "-separated) for movie-wide running gags and callbacks.</summary>
+    public const string VideoRoastCallbacks = "VideoRoast.callbacks";
+
+    /// <summary>"1" to TV-bleep profanity with a 1 kHz tone and [BLEEP] display text.</summary>
+    public const string VideoBleep = "Video.bleep";
 }
 
 /// <summary>Normalized (0..1) bounding box detected on-device by Florence-2 for sticker aiming.</summary>

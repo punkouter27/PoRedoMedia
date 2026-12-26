@@ -16,7 +16,7 @@ namespace PoRedoMedia.Api.Features.Movies;
 public sealed partial class MovieStudio
 {
     /// <summary>Names a meme-ified clip on disk. Change it when what Meme-ify is asked for changes, so clips are made again.</summary>
-    private const string MemeVersion = "meme 13"; // 2: the roast answers the narrator; 3: the narrator stays on top of the meme sounds; 4: meme text keeps off the captions; 5: a kids' child is "it"; 6: the roast never talks over the narrator; 7: kids' roast and captions are meaner and sarcastic; 8: the meme mix levels; 9: jokes with no pause go after the narration, unused room is cut; 10: no captions are burned in later, so meme text goes where directed; 11: stronger vision and roast models, best-of-twice-as-many jokes, Zoom, cues snap to the film's action; 12: the roaster speaks in a voice of its own (verse), not the narrator's; 13: the narrator pauses after its sentences and the roast takes turns in the pauses
+    private const string MemeVersion = "meme 14"; // 14: topical pulse, user roast context, movie-wide callbacks, new satire personas, bleep/silence/bass audio, viral effects & chyrons
 
     private bool CanMeme => memes?.Handles.Contains(MediaFunction.Memeify) == true;
 
@@ -102,7 +102,7 @@ public sealed partial class MovieStudio
         var file = new FileInfo(film);
         var show = BeatPlan.ShowOf(open.Episode.Structure);
         var key = Files.TextHash(FormattableString.Invariant(
-            $"{MemeVersion}|{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{clip.OwnSound}|{clip.NarrationRate:0.###}|{clip.Active.Dialogue}|{clip.Narrator}|{show}|{open.Episode.RoastVoice}|{MixOf(open.Episode).Encode()}"))[..20];
+            $"{MemeVersion}|{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{clip.OwnSound}|{clip.NarrationRate:0.###}|{clip.Active.Dialogue}|{clip.Narrator}|{show}|{open.Episode.RoastVoice}|{MixOf(open.Episode).Encode()}|{open.Episode.RoastContext}"))[..20];
         return Path.Combine(open.Folder, "memes", $"{clip.Id:N}-{key}.mp4");
     }
 
@@ -165,12 +165,19 @@ public sealed partial class MovieStudio
             return failures;
         }
         var done = 0;
+        var runningGags = new List<string>();
+        var roastOn = Roasts(show: BeatPlan.ShowOf(open.Episode.Structure), open.Episode.RoastVoice);
         Report(job, $"Meme-ifying {Count(clips.Count, "clip")}", 0);
-        await Parallel.ForEachAsync(clips, new ParallelOptions { MaxDegreeOfParallelism = engine.MemeAtOnce, CancellationToken = ct }, async (clip, token) =>
+
+        async Task ProcessClipAsync(Clip clip, CancellationToken token)
         {
             try
             {
-                await MemeifyOneAsync(job, open, clip, token);
+                string[] callbacks;
+                lock (runningGags) callbacks = [.. runningGags.TakeLast(4)];
+                var line = await MemeifyOneAsync(job, open, clip, callbacks, token);
+                if (!string.IsNullOrWhiteSpace(line))
+                    lock (runningGags) runningGags.Add(line);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -178,7 +185,20 @@ public sealed partial class MovieStudio
             }
             var finished = Interlocked.Increment(ref done);
             Report(job, $"Meme-ified {finished} of {clips.Count} clips", (double)finished / clips.Count);
-        });
+        }
+
+        // Run Clip 0 first when roasting multiple clips so it establishes running gags for later callbacks.
+        if (roastOn && clips.Count > 1)
+        {
+            await ProcessClipAsync(clips[0], ct);
+            await Parallel.ForEachAsync(clips.Skip(1), new ParallelOptions { MaxDegreeOfParallelism = engine.MemeAtOnce, CancellationToken = ct }, async (clip, token) =>
+                await ProcessClipAsync(clip, token));
+        }
+        else
+        {
+            await Parallel.ForEachAsync(clips, new ParallelOptions { MaxDegreeOfParallelism = engine.MemeAtOnce, CancellationToken = ct }, async (clip, token) =>
+                await ProcessClipAsync(clip, token));
+        }
         // Side by side they finish in any order; the messages keep the movie's.
         failures.Sort((a, b) => Order(a).CompareTo(Order(b)));
         Report(job, "Meme-ify is done", 1);
@@ -187,7 +207,7 @@ public sealed partial class MovieStudio
         int Order(string failure) => clips.FindIndex(c => failure.StartsWith($"“{c.Title}”", StringComparison.Ordinal));
     }
 
-    private async Task MemeifyOneAsync(Job job, OpenMovie open, Clip clip, CancellationToken ct)
+    private async Task<string?> MemeifyOneAsync(Job job, OpenMovie open, Clip clip, IReadOnlyList<string> callbacks, CancellationToken ct)
     {
         var show = BeatPlan.ShowOf(open.Episode.Structure);
         var film = FootageOf(clip)!;
@@ -198,6 +218,12 @@ public sealed partial class MovieStudio
         var mix = MixOf(open.Episode);
         var narrated = !clip.OwnSound && clip.Active.Dialogue.Trim().Length > 0;
         var (functions, options) = MemeRun(show, memes!.Handles, narrated, open.Episode.RoastVoice, mix);
+        if (!string.IsNullOrWhiteSpace(open.Episode.RoastContext))
+            options[RunOptions.VideoRoastContext] = open.Episode.RoastContext.Trim();
+        if (callbacks.Count > 0)
+            options[RunOptions.VideoRoastCallbacks] = string.Join(" || ", callbacks);
+        if (mix.Bleep)
+            options[RunOptions.VideoBleep] = "1";
         // Where the film's action is, so meme sounds and effects land on it. A film plays from the start in its clip; an
         // AI video loops, so its times would not hold. Free, and a clip is Meme-ified without them if they fail.
         if (clip.Visual.Kind == VisualKind.UserVideo)
@@ -269,6 +295,7 @@ public sealed partial class MovieStudio
             JsonFile.Save(Clip.HeardFor(target), narration.Words.ToList());
             lock (notes) File.WriteAllLines(Path.ChangeExtension(target, ".meme-log.txt"), notes);
             await engine.Builder.PosterAsync(target, ct);
+            return made.Text?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
         }
         finally
         {

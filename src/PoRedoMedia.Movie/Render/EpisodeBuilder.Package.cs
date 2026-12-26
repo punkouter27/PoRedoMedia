@@ -74,6 +74,13 @@ public sealed partial class EpisodeBuilder
                     await using var entry = archive.CreateEntry(name, CompressionLevel.Optimal).Open();
                     await entry.WriteAsync(System.Text.Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\r\n")), ct);
                 }
+                var stem = Path.ChangeExtension(master, null);
+                foreach (var (ext, entryName) in new[] { (".srt", PublishPackage.SubtitlesSrt), (".vtt", PublishPackage.SubtitlesVtt) })
+                {
+                    var subtitlePath = stem + ext;
+                    if (File.Exists(subtitlePath))
+                        archive.CreateEntryFromFile(subtitlePath, entryName, CompressionLevel.Optimal);
+                }
             }
             File.Move(partial, zip, overwrite: true);
             progress?.Report(new RenderProgress("Done", 1));

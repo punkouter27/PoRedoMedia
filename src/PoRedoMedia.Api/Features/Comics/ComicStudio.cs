@@ -46,9 +46,16 @@ public sealed partial class ComicStudio(
     /// <summary>The shortest sound that may loop under a whole comic as its music; anything shorter repeats noticeably.</summary>
     private const int MinMusicMs = 10_000;
 
-    // ponytail: the jobs and the one-at-a-time gate are in this process only, like the run queue. A restart forgets a
-    // comic under way (its quota stays spent) and two instances would each render one at a time.
+    // ponytail: the jobs, sessions and the one-at-a-time gate are in this process only, like the run queue. A restart
+    // forgets a comic under way (its quota stays spent) and two instances would each render one at a time.
+    private sealed record ComicSession(
+        string Folder, ComicScript Script, ComicOptions Options, string? MusicPath,
+        byte[][] Lettered, List<string>[] Spoken, string?[] Cues, string?[] Laughs, string?[] Applause,
+        double[] PanelSeconds, string[] Clips, Guid StripId, Guid VideoId, long Version);
+
     private readonly ConcurrentDictionary<string, ComicJobDto> _jobs = new();
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _cancels = new();
+    private readonly ConcurrentDictionary<string, ComicSession> _sessions = new();
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
     public bool Available => images is not null;
@@ -61,6 +68,50 @@ public sealed partial class ComicStudio(
         : null);
 
     public ComicJobDto? Job(UserId user) => _jobs.TryGetValue(user.Value, out var job) ? job : null;
+
+    public void Cancel(UserId user)
+    {
+        if (_cancels.TryGetValue(user.Value, out var cts))
+        {
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Already finished.
+            }
+        }
+    }
+
+    public string? PanelPng(UserId user, int index)
+    {
+        if (!_sessions.TryGetValue(user.Value, out var session) || index < 0 || index >= session.Script.Panels.Count)
+            return null;
+        var path = Path.Combine(session.Folder, $"lettered-{index}.png");
+        return File.Exists(path) ? path : null;
+    }
+
+    public async Task<ComicDraftReply> DraftAsync(ComicRequest request, CancellationToken ct)
+    {
+        var conversation = (request.Conversation ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        if (conversation.Length < ComicRequest.MinLength)
+            return new ComicDraftReply(null, "Paste a conversation of at least a couple of lines.");
+        if (conversation.Length > ComicRequest.MaxLength)
+            return new ComicDraftReply(null, $"That is too long for one comic: keep it under {ComicRequest.MaxLength:N0} characters.");
+        try
+        {
+            var options = ComicOptions.From(request);
+            var script = await writer.WriteAsync(conversation, options, ct);
+            if (options.ArtStyle is { } art)
+                script = script with { ArtStyle = art };
+            return new ComicDraftReply(ToDto(script));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return new ComicDraftReply(null, e is ComicException or RunStepException ? e.Message : "Could not write the script preview. Try again.");
+        }
+    }
 
     /// <returns>The job as it starts, or why it cannot and the status to answer with.</returns>
     public async Task<(ComicJobDto? Job, string? Error, int Status)> StartAsync(UserId user, ComicRequest request, CancellationToken ct)
@@ -80,9 +131,34 @@ public sealed partial class ComicStudio(
         if (!allowed)
             return (null, "You have used today's runs. Come back tomorrow.", StatusCodes.Status429TooManyRequests);
 
-        var job = new ComicJobDto("Working", "Waiting for another comic to finish", 0, null, null, null, null, DateTimeOffset.UtcNow);
+        var overrideScript = request.Script is { Panels.Length: > 0 } dto ? FromDto(dto, conversation, options) : null;
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
+        _cancels[user.Value] = cts;
+        var job = new ComicJobDto("Working", "Waiting for another comic to finish", 0, overrideScript?.Title, null, null, null, DateTimeOffset.UtcNow);
         _jobs[user.Value] = job;
-        _ = Task.Run(() => RunAsync(user, conversation, options, images, lifetime.ApplicationStopping), CancellationToken.None);
+        _ = Task.Run(() => RunAsync(user, conversation, options, overrideScript, images, cts), CancellationToken.None);
+        return (job, null, StatusCodes.Status200OK);
+    }
+
+    public async Task<(ComicJobDto? Job, string? Error, int Status)> RegeneratePanelAsync(UserId user, ComicRegeneratePanelRequest request, CancellationToken ct)
+    {
+        if (images is null)
+            return (null, Config().Notice, StatusCodes.Status400BadRequest);
+        if (Job(user) is { Working: true })
+            return (null, "Your last comic is still being made. Wait for it to finish.", StatusCodes.Status409Conflict);
+        if (!_sessions.TryGetValue(user.Value, out var session))
+            return (null, "Make a comic first before redrawing a panel.", StatusCodes.Status404NotFound);
+        if (request.PanelIndex < 0 || request.PanelIndex >= session.Script.Panels.Count)
+            return (null, "That panel number does not exist.", StatusCodes.Status400BadRequest);
+        var (allowed, _) = await quota.TryConsumeAsync(user, ct);
+        if (!allowed)
+            return (null, "You have used today's runs. Come back tomorrow.", StatusCodes.Status429TooManyRequests);
+
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
+        _cancels[user.Value] = cts;
+        var job = new ComicJobDto("Working", $"Redrawing panel {request.PanelIndex + 1}", 0.1, session.Script.Title, session.StripId, session.VideoId, null, DateTimeOffset.UtcNow, ToDto(session.Script), PanelUrls(session));
+        _jobs[user.Value] = job;
+        _ = Task.Run(() => RunRegenerateAsync(user, session, request, images, cts), CancellationToken.None);
         return (job, null, StatusCodes.Status200OK);
     }
 
@@ -90,17 +166,76 @@ public sealed partial class ComicStudio(
         _jobs.AddOrUpdate(user.Value, _ => new("Working", step, progress, title, null, null, null, DateTimeOffset.UtcNow),
             (_, job) => job with { Step = step, Progress = progress, Title = title ?? job.Title });
 
-    private async Task RunAsync(UserId user, string conversation, ComicOptions options, IImageGenerationService pictures, CancellationToken ct)
+    private static string[] PanelUrls(ComicSession session) =>
+        [.. Enumerable.Range(0, session.Script.Panels.Count).Select(i => $"api/comics/panel/{i}?v={session.Version}")];
+
+    private static ComicScriptDto ToDto(ComicScript script) => new(
+        script.Title,
+        script.ArtStyle,
+        script.Music,
+        [.. script.Characters.Select(c => new ComicCharacterDto(c.Name, c.Look, c.Voice))],
+        [.. script.Panels.Select(p => new ComicPanelDto(
+            p.Scene, p.Caption,
+            [.. p.Lines.Select(l => new ComicLineDto(l.Speaker, l.Text, l.Delivery))],
+            p.Sound, p.Laugh, p.Heckle, p.Applause))]);
+
+    internal static ComicScript FromDto(ComicScriptDto dto, string conversation, ComicOptions options)
     {
+        var draft = new ComicDraft(
+            dto.Title,
+            dto.ArtStyle,
+            dto.Music,
+            [.. (dto.Characters ?? []).Select(c => new ComicCharacterDraft(c.Name, c.Look, c.Voice))],
+            [.. (dto.Panels ?? []).Select(p => new ComicPanelDraft(
+                p.Scene, p.Caption,
+                [.. (p.Lines ?? []).Select(l => new ComicLineDraft(l.Speaker, l.Text, l.Delivery))],
+                p.Sound, p.Laugh, p.Heckle, p.Applause))]);
+        var normalized = ComicScript.Normalize(draft, conversation, options);
+        return options.ArtStyle is { } art ? normalized with { ArtStyle = art } : normalized;
+    }
+
+    private void ReplaceSession(UserId user, ComicSession next)
+    {
+        if (_sessions.TryGetValue(user.Value, out var previous) && !string.Equals(previous.Folder, next.Folder, StringComparison.OrdinalIgnoreCase))
+            TryDeleteFolder(previous.Folder);
+        _sessions[user.Value] = next;
+    }
+
+    private static void TryDeleteFolder(string folder)
+    {
+        try
+        {
+            if (Directory.Exists(folder))
+                Directory.Delete(folder, recursive: true);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private async Task RunAsync(UserId user, string conversation, ComicOptions options, ComicScript? overrideScript, IImageGenerationService pictures, CancellationTokenSource cts)
+    {
+        var ct = cts.Token;
         var folder = Path.Combine(Path.GetTempPath(), $"poredomedia-comic-{Guid.NewGuid():N}");
         Directory.CreateDirectory(folder);
+        var keepFolder = false;
         try
         {
             await Gate.WaitAsync(ct);
             try
             {
-                var (strip, video) = await MakeAsync(user, conversation, options, pictures, folder, ct);
-                _jobs[user.Value] = Job(user)! with { State = "Done", Step = "Done", Progress = 1, StripId = strip, VideoId = video };
+                var session = await MakeAsync(user, conversation, options, overrideScript, pictures, folder, ct);
+                keepFolder = true;
+                ReplaceSession(user, session);
+                _jobs[user.Value] = Job(user)! with
+                {
+                    State = "Done",
+                    Step = "Done",
+                    Progress = 1,
+                    StripId = session.StripId,
+                    VideoId = session.VideoId,
+                    Script = ToDto(session.Script),
+                    PanelUrls = PanelUrls(session),
+                };
             }
             finally
             {
@@ -112,28 +247,150 @@ public sealed partial class ComicStudio(
             if (e is not OperationCanceledException)
                 LogFailed(e, user);
             await quota.RefundAsync(user, CancellationToken.None);
+            var cancelled = e is OperationCanceledException && !lifetime.ApplicationStopping.IsCancellationRequested;
             var reason = e switch
             {
+                OperationCanceledException when cancelled => "Comic cancelled. Your run was given back.",
                 OperationCanceledException => "The server restarted before the comic was finished. Your run was given back.",
                 RunStepException or ComicException => e.Message + " Your run was given back.",
                 _ => "The comic could not be made. Your run was given back; try again in a minute.",
             };
-            _jobs[user.Value] = (Job(user) ?? new("Failed", "", 0, null, null, null, null, DateTimeOffset.UtcNow)) with { State = "Failed", Error = reason };
+            _jobs[user.Value] = (Job(user) ?? new("Failed", "", 0, null, null, null, null, DateTimeOffset.UtcNow)) with
+            {
+                State = cancelled ? "Cancelled" : "Failed",
+                Error = reason,
+            };
         }
         finally
         {
-            try { Directory.Delete(folder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            _cancels.TryRemove(user.Value, out _);
+            cts.Dispose();
+            if (!keepFolder)
+                TryDeleteFolder(folder);
         }
     }
 
-    private async Task<(Guid Strip, Guid Video)> MakeAsync(UserId user, string conversation, ComicOptions options, IImageGenerationService pictures, string folder, CancellationToken ct)
+    private async Task RunRegenerateAsync(UserId user, ComicSession session, ComicRegeneratePanelRequest request, IImageGenerationService pictures, CancellationTokenSource cts)
     {
-        Report(user, "Reading the conversation", 0.03);
-        var script = await writer.WriteAsync(conversation, options, ct);
-        // A style that fixes the look holds it even when the writer wanders off.
-        if (options.ArtStyle is { } art)
-            script = script with { ArtStyle = art };
-        Report(user, $"Drawing {script.Panels.Count} panels", 0.1, script.Title);
+        var ct = cts.Token;
+        try
+        {
+            await Gate.WaitAsync(ct);
+            try
+            {
+                var i = request.PanelIndex;
+                var script = session.Script;
+                var panel = script.Panels[i];
+                if (!string.IsNullOrWhiteSpace(request.SceneOverride))
+                {
+                    panel = panel with { Scene = request.SceneOverride.Trim() };
+                    var panels = script.Panels.ToList();
+                    panels[i] = panel;
+                    script = script with { Panels = panels };
+                }
+
+                Report(user, $"Drawing panel {i + 1} again", 0.25, script.Title);
+                var art = await DrawAsync(pictures, PanelPrompt(script, panel, i), ct);
+                var speaking = script.Characters.Where(c => panel.Lines.Any(l => l.Speaker.Equals(c.Name, StringComparison.OrdinalIgnoreCase))).ToList();
+                var spots = await locator.LocateAsync(art, speaking, ct);
+                var letteredBytes = ComicLettering.LetterPanel(art, panel, textScale: session.Options.TextScale, spots: spots);
+                await File.WriteAllBytesAsync(Path.Combine(session.Folder, $"lettered-{i}.png"), letteredBytes, ct);
+                var parts = ComicLettering.Parts(panel);
+                for (var shown = 0; shown < parts; shown++)
+                    await File.WriteAllBytesAsync(Still(session.Folder, i, shown), ComicLettering.LetterPanel(art, panel, shown, session.Options.TextScale, spots), ct);
+                await File.WriteAllBytesAsync(Still(session.Folder, i, parts), letteredBytes, ct);
+
+                var lettered = session.Lettered.ToArray();
+                lettered[i] = letteredBytes;
+                var stripPng = ComicLettering.Strip(lettered, script.Title);
+
+                Report(user, $"Re-rendering panel {i + 1}", 0.55, script.Title);
+                var wav = Path.Combine(session.Folder, $"panel-{i}.wav");
+                var seconds = Math.Max(ShortestPanel, await ffmpeg.DurationSecondsAsync(wav, ct));
+                var partSeconds = new List<double>();
+                foreach (var file in session.Spoken[i].Take(parts))
+                    partSeconds.Add(await ffmpeg.DurationSecondsAsync(file, ct));
+                var holds = FFmpegArgs.ComicStillSeconds(partSeconds, Lead, Gap, seconds);
+                var clip = Path.Combine(session.Folder, $"clip-{i}.mp4");
+                var stills = holds.Select((hold, shown) => (Still(session.Folder, i, parts == 0 ? 0 : shown), hold)).ToList();
+                await FFmpegAsync(FFmpegArgs.ComicPanelVideoArgs(stills, wav, clip), ct);
+
+                Report(user, "Putting the video together", 0.78, script.Title);
+                var clips = session.Clips.ToArray();
+                clips[i] = clip;
+                var panelSeconds = session.PanelSeconds.ToArray();
+                panelSeconds[i] = seconds;
+                var total = panelSeconds.Sum();
+                var list = Path.Combine(session.Folder, "clips.txt");
+                await File.WriteAllTextAsync(list, FFmpegArgs.ComicConcatList(clips), ct);
+                var mp4 = Path.Combine(session.Folder, "comic.mp4");
+                await FFmpegAsync(FFmpegArgs.ComicJoinArgs(list, session.MusicPath, total, mp4), ct);
+
+                Report(user, "Saving updated comic to your Library", 0.92, script.Title);
+                var (stripId, videoId) = await SaveToLibraryAsync(user, script, stripPng, mp4, total, ct, parentStripId: session.StripId);
+                var updated = session with
+                {
+                    Script = script,
+                    Lettered = lettered,
+                    Clips = clips,
+                    PanelSeconds = panelSeconds,
+                    StripId = stripId,
+                    VideoId = videoId,
+                    Version = DateTimeOffset.UtcNow.Ticks,
+                };
+                ReplaceSession(user, updated);
+                _jobs[user.Value] = Job(user)! with
+                {
+                    State = "Done",
+                    Step = "Done",
+                    Progress = 1,
+                    StripId = stripId,
+                    VideoId = videoId,
+                    Script = ToDto(script),
+                    PanelUrls = PanelUrls(updated),
+                };
+            }
+            finally
+            {
+                Gate.Release();
+            }
+        }
+        catch (Exception e)
+        {
+            if (e is not OperationCanceledException)
+                LogFailed(e, user);
+            await quota.RefundAsync(user, CancellationToken.None);
+            var cancelled = e is OperationCanceledException && !lifetime.ApplicationStopping.IsCancellationRequested;
+            _jobs[user.Value] = (Job(user) ?? new("Failed", "", 0, null, null, null, null, DateTimeOffset.UtcNow)) with
+            {
+                State = cancelled ? "Cancelled" : "Failed",
+                Error = cancelled ? "Redraw cancelled. Your run was given back." : "Could not redraw that panel. Your run was given back.",
+            };
+        }
+        finally
+        {
+            _cancels.TryRemove(user.Value, out _);
+            cts.Dispose();
+        }
+    }
+
+    private async Task<ComicSession> MakeAsync(UserId user, string conversation, ComicOptions options, ComicScript? overrideScript, IImageGenerationService pictures, string folder, CancellationToken ct)
+    {
+        ComicScript script;
+        if (overrideScript is not null)
+        {
+            script = overrideScript;
+            Report(user, $"Drawing {script.Panels.Count} panels", 0.1, script.Title);
+        }
+        else
+        {
+            Report(user, "Reading the conversation", 0.03);
+            script = await writer.WriteAsync(conversation, options, ct);
+            // A style that fixes the look holds it even when the writer wanders off.
+            if (options.ArtStyle is { } art)
+                script = script with { ArtStyle = art };
+            Report(user, $"Drawing {script.Panels.Count} panels", 0.1, script.Title);
+        }
 
         // ---- Panels ----
         var lettered = new byte[script.Panels.Count][];
@@ -150,6 +407,7 @@ public sealed partial class ComicStudio(
                     var speaking = script.Characters.Where(c => panel.Lines.Any(l => l.Speaker.Equals(c.Name, StringComparison.OrdinalIgnoreCase))).ToList();
                     var spots = await locator.LocateAsync(art, speaking, ct);
                     lettered[i] = ComicLettering.LetterPanel(art, panel, textScale: options.TextScale, spots: spots);
+                    await File.WriteAllBytesAsync(Path.Combine(folder, $"lettered-{i}.png"), lettered[i], ct);
                     // The video's stills: the bare picture, then one more bubble at a time; the last is the full panel.
                     var parts = ComicLettering.Parts(panel);
                     for (var shown = 0; shown < parts; shown++)
@@ -176,6 +434,7 @@ public sealed partial class ComicStudio(
 
         // ---- The video ----
         var clips = new List<string>();
+        var panelSeconds = new double[script.Panels.Count];
         var total = 0.0;
         for (var i = 0; i < script.Panels.Count; i++)
         {
@@ -183,6 +442,7 @@ public sealed partial class ComicStudio(
             var wav = Path.Combine(folder, $"panel-{i}.wav");
             await FFmpegAsync(FFmpegArgs.ComicPanelAudioArgs(spoken[i], cues[i], laughs[i], Lead, Gap, Tail, wav, options.SoundGain, applause[i]), ct);
             var seconds = Math.Max(ShortestPanel, await ffmpeg.DurationSecondsAsync(wav, ct));
+            panelSeconds[i] = seconds;
             var parts = ComicLettering.Parts(script.Panels[i]);
             var partSeconds = new List<double>();
             foreach (var file in spoken[i].Take(parts))
@@ -202,6 +462,12 @@ public sealed partial class ComicStudio(
 
         // ---- The Library ----
         Report(user, "Saving to your Library", 0.96);
+        var (stripId, videoId) = await SaveToLibraryAsync(user, script, stripPng, mp4, total, ct);
+        return new ComicSession(folder, script, options, music, lettered, spoken, cues, laughs, applause, panelSeconds, [.. clips], stripId, videoId, DateTimeOffset.UtcNow.Ticks);
+    }
+
+    private async Task<(Guid StripId, Guid VideoId)> SaveToLibraryAsync(UserId user, ComicScript script, byte[] stripPng, string mp4, double total, CancellationToken ct, Guid? parentStripId = null)
+    {
         var transcript = script.Transcript();
         var stripItem = new MediaItem
         {
@@ -210,6 +476,7 @@ public sealed partial class ComicStudio(
             Kind = MediaKind.Image,
             Status = MediaStatus.Ready,
             Origin = "Comic",
+            ParentId = parentStripId is { } parent ? MediaId.From(parent) : null,
             Title = script.Title,
             ContentType = "image/png",
             Extension = ".png",

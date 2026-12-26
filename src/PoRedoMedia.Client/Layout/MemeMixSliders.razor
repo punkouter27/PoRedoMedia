@@ -8,7 +8,8 @@
         <Items>
             <RadzenSelectBarItem Text="Clean Sitcom" Value="@("sitcom")" />
             <RadzenSelectBarItem Text="Chaos Brainrot" Value="@("brainrot")" />
-            <RadzenSelectBarItem Text="Brutal Roast" Value="@("brutal")" />
+            <RadzenSelectBarItem Text="Roast Battle" Value="@("roastbattle")" />
+            <RadzenSelectBarItem Text="Breaking Satire" Value="@("tabloid")" />
             <RadzenSelectBarItem Text="Balanced" Value="@("balanced")" />
         </Items>
     </RadzenSelectBar>
@@ -34,6 +35,10 @@
                     <RadzenLabel Text="Picks on" Component="@($"{IdPrefix}-target")" />
                     <RadzenDropDown TValue="string" Name="@($"{IdPrefix}-target")" Data="@MemeMix.Targets.Select(t => new Choice(t.Id, t.Name))" TextProperty="Name" ValueProperty="Id"
                                     Value="@Mix.Target" Change="@(v => Set(Mix with { Target = (string)v }))" Disabled="@(Disabled || RoastOff)" class="mv-mix-wide" />
+                </div>
+                <div class="mv-mix-row" title="TV-censor profanity with a sharp 1 kHz bleep tone and [BLEEP] captions.">
+                    <RadzenLabel Text="Bleep profanity" Component="@($"{IdPrefix}-bleep")" />
+                    <RadzenSwitch Name="@($"{IdPrefix}-bleep")" Value="@Mix.Bleep" Change="@(v => Set(Mix with { Bleep = v }))" Disabled="@(Disabled || RoastOff)" />
                 </div>
             }
             @if (Roast && Turns)
@@ -119,9 +124,10 @@
         _preset = preset;
         var next = preset switch
         {
-            "sitcom" => Defaults.WithRoast(1).WithMemes(1) with { Chaos = 1, Laughs = 1 },
-            "brainrot" => Defaults.WithRoast(2).WithMemes(3) with { Chaos = 3, Laughs = 2 },
-            "brutal" => Defaults.WithRoast(3).WithMemes(2) with { Chaos = 2, Laughs = 1 },
+            "sitcom" => Defaults.WithRoast(1).WithMemes(1) with { Style = "sitcom", Chaos = 1, Laughs = 1, Bleep = false },
+            "brainrot" => Defaults.WithRoast(2).WithMemes(4) with { Style = "brainrot", Chaos = 3, Laughs = 2 },
+            "roastbattle" => Defaults.WithRoast(4).WithMemes(3) with { Style = "roastbattle", Chaos = 3, Laughs = 1 },
+            "tabloid" => Defaults.WithRoast(3).WithMemes(3) with { Style = "tabloid", Chaos = 2, Laughs = 0 },
             _ => Defaults,
         };
         await Set(next);

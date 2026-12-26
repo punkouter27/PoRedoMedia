@@ -57,6 +57,8 @@
                 }
             </span>
             <span class="mv-row">
+            <RadzenButton Text="Pick from Library" Icon="video_library" Variant="Variant.Outlined" Size="ButtonSize.Small" Disabled="Store.IsWorking" Click="OpenLibraryPickerAsync"
+                          title="Choose existing videos already in your Library." />
             @if (Store.FilmList.Count > 1)
             {
                 <RadzenButton Text="Remove all" Icon="clear_all" Variant="Variant.Text" Size="ButtonSize.Small" Disabled="Store.IsWorking" Click="@(() => { Store.FilmList.Clear(); Store.Notify(); })"
@@ -115,17 +117,42 @@
                 <FieldErrors Errors="_errors" For="Format" />
             </div>
         </div>
-        @foreach (var film in Store.FilmList)
+        <div class="mv-row">
+            <RadzenSwitch Name="mv-burn-captions" Value="@Store.BurnCaptions" Disabled="Store.IsWorking" Change="@(on => { Store.BurnCaptions = on; Store.Notify(); })" />
+            <RadzenLabel Text="Burn-in captions" Component="mv-burn-captions"
+                         title="Draw word-synced subtitles directly onto the video (great for muted Shorts and TikTok). SRT and VTT subtitle files are always generated too." />
+        </div>
+        <div class="mv-field">
+            <RadzenLabel Text="Roast context / inside jokes / topics (optional)" Component="mv-roast-context" />
+            <RadzenTextBox Name="mv-roast-context" @bind-Value="Store.RoastContext" MaxLength="300" Disabled="Store.IsWorking" class="mv-wide"
+                           Placeholder="e.g. Steve's crypto losses, terrible golf swing, trending drama"
+                           title="Optional names, inside jokes, or topical references for the roast writer and meme director to weave across the movie." />
+        </div>
+        @for (var fi = 0; fi < Store.FilmList.Count; fi++)
         {
-            var row = film;
+            var filmIndex = fi;
+            var row = Store.FilmList[fi];
             var open = _options.Contains(row.Media.Id);
-            var tooShort = row.Media.DurationSeconds is < 5;
-            <div class="mv-film">
+            var tooShort = row.Length.TotalSeconds < 5;
+            <div class="mv-film" @key="row.Media.Id">
                 <img src="@row.Media.ThumbUrl" alt="" loading="lazy" />
                 <div class="mv-film-body">
                     <div class="mv-row mv-between">
-                        <span class="mv-film-name" title="@row.Media.Title"><strong>@row.Media.Title</strong> <span class="mv-quiet">@Length(row.Media.DurationSeconds)</span></span>
+                        <span class="mv-film-name" title="@row.Media.Title">
+                            <strong>@row.Media.Title</strong>
+                            <span class="mv-quiet">@Length(row.Length.TotalSeconds)</span>
+                            @if (row.IsTrimmed)
+                            {
+                                <span class="mv-quiet"> · trimmed @FormatTrim(row)</span>
+                            }
+                        </span>
                         <span class="mv-row">
+                            <RadzenButton Icon="arrow_upward" Variant="Variant.Text" Size="ButtonSize.Small" Disabled="@(filmIndex == 0 || Store.IsWorking)"
+                                          Click="@(() => Store.MoveFilm(filmIndex, filmIndex - 1))" title="Move up" aria-label="Move film up" />
+                            <RadzenButton Icon="arrow_downward" Variant="Variant.Text" Size="ButtonSize.Small" Disabled="@(filmIndex == Store.FilmList.Count - 1 || Store.IsWorking)"
+                                          Click="@(() => Store.MoveFilm(filmIndex, filmIndex + 1))" title="Move down" aria-label="Move film down" />
+                            <RadzenButton Icon="content_cut" Variant="Variant.Text" Size="ButtonSize.Small" Disabled="Store.IsWorking"
+                                          Click="@(() => TrimFilmAsync(row))" title="Trim start and end of this clip" aria-label="Trim clip" />
                             <RadzenButton Icon="tune" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => { if (!_options.Remove(row.Media.Id)) _options.Add(row.Media.Id); })"
                                           title="Options for this film: narration, and a note on what it shows." aria-label="Options for this film" aria-expanded="@(open ? "true" : "false")" />
                             <RadzenButton Icon="close" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => { Store.FilmList.Remove(row); Store.Notify(); })"
@@ -229,15 +256,30 @@
     /// <summary>A Library video to add on arrival (Create Movie's <c>?film=</c>).</summary>
     [Parameter] public Guid? Film { get; set; }
 
-    /// <summary>Raised once <see cref="Film"/> has been dealt with, added or refused.</summary>
+    /// <summary>Several Library videos (comma-separated GUIDs) to add on arrival (Create Movie's <c>?films=</c>).</summary>
+    [Parameter] public string? Films { get; set; }
+
+    /// <summary>Raised once <see cref="Film"/> or <see cref="Films"/> has been dealt with, added or refused.</summary>
     [Parameter] public EventCallback FilmAdded { get; set; }
 
     private Guid? _took;
+    private string? _tookMany;
 
     protected override void OnInitialized() => Store.Changed += OnChanged;
 
     protected override async Task OnParametersSetAsync()
     {
+        if (Films is { Length: > 0 } many && _tookMany != many)
+        {
+            _tookMany = many;
+            foreach (var part in many.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (Guid.TryParse(part, out var gid) && await Media.GetAsync(gid) is { } m)
+                    AddFilm(m);
+            }
+            await FilmAdded.InvokeAsync();
+            return;
+        }
         if (Film is not { } id || _took == id)
             return;
         _took = id;
@@ -246,6 +288,39 @@
         else
             Store.Say(null, "That video is no longer in your Library.");
         await FilmAdded.InvokeAsync();
+    }
+
+    private static string FormatTrim(MovieFilm film)
+    {
+        var s = TimeSpan.FromSeconds(film.TrimStartSeconds ?? 0);
+        var e = TimeSpan.FromSeconds(film.TrimEndSeconds ?? film.OriginalLength.TotalSeconds);
+        return $"{s:m\\:ss}–{e:m\\:ss}";
+    }
+
+    private async Task OpenLibraryPickerAsync()
+    {
+        var existing = Store.FilmList.Select(f => f.Media.Id).ToHashSet();
+        var picked = await Dialogs.OpenAsync<MovieLibraryPickerDialog>("Pick videos from Library",
+            new Dictionary<string, object?> { [nameof(MovieLibraryPickerDialog.ExistingIds)] = existing },
+            new DialogOptions { Width = "min(36rem, calc(100vw - 1rem))" });
+        if (picked is List<MediaDto> list)
+        {
+            foreach (var media in list)
+                AddFilm(media);
+        }
+    }
+
+    private async Task TrimFilmAsync(MovieFilm film)
+    {
+        var result = await Dialogs.OpenAsync<MovieClipTrimDialog>($"Trim · {film.Media.Title}",
+            new Dictionary<string, object?> { [nameof(MovieClipTrimDialog.Film)] = film },
+            new DialogOptions { Width = "min(38rem, calc(100vw - 1rem))" });
+        if (result is MovieClipTrimDialog.TrimResult trim)
+        {
+            film.TrimStartSeconds = trim.Start;
+            film.TrimEndSeconds = trim.End;
+            Store.Notify();
+        }
     }
 
     private void OnChanged()

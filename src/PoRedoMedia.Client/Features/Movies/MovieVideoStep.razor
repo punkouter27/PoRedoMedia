@@ -24,12 +24,38 @@ var publish = movie.Publish;
                                 title="Size and smoothness of the finished video. 4K and 60 fps take much longer to render." />
             </div>
         }
+        <div class="mv-row">
+            <RadzenSwitch Name="mv-render-captions" Value="@movie.BurnCaptions" Disabled="Store.IsWorking"
+                          Change="@(on => Store.EditAsync(new MovieEdit("burnCaptions", Flag: on)))" />
+            <RadzenLabel Text="Burn-in captions" Component="mv-render-captions"
+                         title="Draw word-synced captions onto clips on the next render." />
+        </div>
         <RadzenButton Text="@(publish.MasterUrl is null ? "Render finished video" : "Render again")" Icon="movie" Variant="@(publish.MasterUrl is null ? Variant.Filled : Variant.Outlined)" Disabled="@(Store.IsWorking || !config.Ffmpeg)" Click="RenderAsync" class="mv-wide"
-                      title="@($"Build the finished video file with voice and pictures (no captions are drawn on it), plus a chapter list, a thumbnail and an upload description.{(config.Memes ? " Every film and AI video clip goes through Meme-ify first; you are shown what that costs and asked." : "")} A movie can be up to 10 minutes, each clip under two.")" />
+                      title="@($"Build the finished video file with voice and pictures, plus subtitles (.srt/.vtt), a chapter list, a thumbnail and an upload description.{(config.Memes ? " Every film and AI video clip goes through Meme-ify first; you are shown what that costs and asked." : "")} A movie can be up to 10 minutes, each clip under two.")" />
         @if (publish.MasterUrl is { } master)
         {
-            <video @ref="_masterVideo" class="mv-master" src="@master" controls preload="metadata" playsinline aria-label="The finished video"></video>
+            <video @ref="_masterVideo" class="mv-master" src="@master" controls preload="metadata" playsinline aria-label="The finished video">
+                @if (publish.VttUrl is { } vttTrack)
+                {
+                    <track kind="subtitles" src="@vttTrack" srclang="en" label="English" />
+                }
+            </video>
             <span class="mv-quiet">@publish.MasterName · @publish.MasterSize</span>
+            @if (publish.SrtUrl is not null || publish.VttUrl is not null)
+            {
+                <div class="mv-row">
+                    @if (publish.SrtUrl is { } srt)
+                    {
+                        <RadzenButton Text="Download .srt" Icon="subtitles" Size="ButtonSize.Small" Variant="Variant.Outlined"
+                                      Click="@(() => JS.InvokeVoidAsync("poMedia.download", srt))" />
+                    }
+                    @if (publish.VttUrl is { } vtt)
+                    {
+                        <RadzenButton Text="Download .vtt" Icon="subtitles" Size="ButtonSize.Small" Variant="Variant.Outlined"
+                                      Click="@(() => JS.InvokeVoidAsync("poMedia.download", vtt))" />
+                    }
+                </div>
+            }
             <div class="mv-row mv-equal">
                 <RadzenButton Text="@(_packing ? "Packing the download…" : "Download for YouTube & TikTok (.zip)")" Icon="download" Variant="Variant.Filled"
                               Disabled="@(_packing || Store.IsWorking)" IsBusy="_packing" Click="DownloadAsync" class="mv-wide"
@@ -120,6 +146,21 @@ var publish = movie.Publish;
             }
             @if (config.YouTube)
             {
+                @if (_ytConnected)
+                {
+                    <div class="mv-yt-conn">
+                        <span class="mv-row"><RadzenIcon Icon="check_circle" /> <strong>YouTube connected</strong></span>
+                        <RadzenButton Text="Disconnect" Size="ButtonSize.Small" Variant="Variant.Text" ButtonStyle="ButtonStyle.Danger" Click="DisconnectYouTubeAsync" />
+                    </div>
+                }
+                else
+                {
+                    <div class="mv-row">
+                        <RadzenSwitch Name="mv-yt-remember" @bind-Value="_rememberYouTube" />
+                        <RadzenLabel Text="Remember YouTube sign-in for next time" Component="mv-yt-remember"
+                                     title="Stores an encrypted refresh token on this server so future uploads skip the Google sign-in tab." />
+                    </div>
+                }
                 <div class="mv-field">
                     <RadzenLabel Text="Replaces on YouTube (optional)" Component="mv-up-replace" />
                     <div class="mv-row">
@@ -230,8 +271,21 @@ var publish = movie.Publish;
 
     /// <summary>What the pending sign-in is for: "upload" or "delete".</summary>
     private string _signInFor = "upload";
+    private bool _ytConnected;
+    private bool _rememberYouTube;
 
-    protected override void OnInitialized() => Store.Changed += OnChanged;
+    protected override async Task OnInitializedAsync()
+    {
+        Store.Changed += OnChanged;
+        _ytConnected = await Api.YouTubeStatusAsync();
+    }
+
+    private async Task DisconnectYouTubeAsync()
+    {
+        await Api.DisconnectYouTubeAsync();
+        _ytConnected = false;
+        Store.Say("YouTube connection removed.");
+    }
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
 
@@ -318,7 +372,7 @@ var publish = movie.Publish;
     {
         if (_uploading || Store.Movie is not { } movie) return;
         var when = Store.Advanced && _publishAt is { } at ? new DateTimeOffset(at) : (DateTimeOffset?)null;
-        var upload = new MovieUploadRequest(_title, _description, _tags, _privacy, when, NullIfBlank(_replace));
+        var upload = new MovieUploadRequest(_title, _description, _tags, _privacy, when, NullIfBlank(_replace), RememberConnection: _rememberYouTube);
         var checkedUpload = UploadRules.Validate(upload);
         _errors = checkedUpload.IsValid ? null : checkedUpload.ToDictionary();
         if (!checkedUpload.IsValid) return;
@@ -370,9 +424,17 @@ var publish = movie.Publish;
     private async Task SignInAsync(MovieDto movie, MovieUploadRequest upload, string next)
     {
         var reply = await Api.UploadAsync(movie.Id, upload);
-        if (reply.Url is null)
+        if (reply.Error is not null)
         {
             Store.Say(null, reply.Error);
+            return;
+        }
+        if (reply.Url is null)
+        {
+            // Remembered YouTube connection started the job immediately without a Google tab.
+            Store.Say("Started using your saved YouTube connection.");
+            await Store.FollowJobAsync();
+            _ytConnected = await Api.YouTubeStatusAsync();
             return;
         }
         // A link the user presses themselves: a tab opened from here, after the question, is one browsers block.

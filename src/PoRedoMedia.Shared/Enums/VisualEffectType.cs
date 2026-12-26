@@ -27,4 +27,13 @@ public enum VisualEffectType
 
     /// <summary>Scanline CRT monitor glow and vignette.</summary>
     Crt,
+
+    /// <summary>Dramatic greyscale freeze/zoom-in punch on a cringe or fail moment.</summary>
+    FreezeFrame,
+
+    /// <summary>Aggressive camera shake and crimson rage tint flash.</summary>
+    RageShake,
+
+    /// <summary>Monochrome contrast crush, dark vignette, and bold red WASTED banner.</summary>
+    Wasted,
 }

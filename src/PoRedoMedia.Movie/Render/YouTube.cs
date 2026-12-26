@@ -13,6 +13,9 @@ public delegate Task<HttpResponseMessage> SendHttp(HttpRequestMessage request, C
 
 public enum Privacy { Private, Unlisted, Public }
 
+/// <summary>Tokens returned by Google's OAuth token endpoint.</summary>
+public sealed record TokenSet(string AccessToken, string? RefreshToken, int ExpiresInSeconds);
+
 /// <param name="PublishAt">When the video goes public by itself; it is uploaded private until then. Null for no schedule.</param>
 public sealed record UploadDetails(string Title, string Description, IReadOnlyList<string> Tags, Privacy Privacy, DateTimeOffset? PublishAt = null)
 {
@@ -59,20 +62,25 @@ public sealed class YouTube(string clientId, string clientSecret, SendHttp send)
     /// <paramref name="redirect"/> with a one-time code and the <paramref name="state"/> it was given.
     /// </summary>
     /// <param name="delete">Also ask to delete videos, for a replace or a delete.</param>
-    public Uri SignInPage(string redirect, string state, string challenge, bool delete = false)
+    /// <param name="offline">Request a refresh token so future uploads can skip signing in again.</param>
+    public Uri SignInPage(string redirect, string state, string challenge, bool delete = false, bool offline = false)
     {
         var scope = delete ? $"{Scope} {DeleteScope}" : Scope;
-        string[] query =
+        List<string> query =
         [
             $"client_id={Uri.EscapeDataString(clientId)}", $"redirect_uri={Uri.EscapeDataString(redirect)}", "response_type=code",
             $"scope={Uri.EscapeDataString(scope)}", $"code_challenge={challenge}", "code_challenge_method=S256", $"state={state}",
         ];
+        if (offline)
+        {
+            query.Add("access_type=offline");
+            query.Add("prompt=consent");
+        }
         return new Uri("https://accounts.google.com/o/oauth2/v2/auth?" + string.Join('&', query));
     }
 
-    /// <summary>Swaps the one-time code for a pass to upload with. A code caught on the way is no use without the proof's secret half.</summary>
-    /// <returns>The access token, good for about an hour. It is held for the one job and never kept.</returns>
-    public async Task<string> TokenAsync(string code, string redirect, string verifier, CancellationToken ct)
+    /// <summary>Swaps the one-time code for an access token (and optional refresh token when offline access was asked for).</summary>
+    public async Task<TokenSet> ExchangeAsync(string code, string redirect, string verifier, CancellationToken ct)
     {
         using var exchange = new HttpRequestMessage(HttpMethod.Post, "https://oauth2.googleapis.com/token")
         {
@@ -87,8 +95,38 @@ public sealed class YouTube(string clientId, string clientSecret, SendHttp send)
             }),
         };
         using var reply = await send(exchange, ct);
-        return (await JsonAsync(reply, ct))["access_token"]?.GetValue<string>() ?? throw new InvalidDataException("Google did not give a pass to upload with.");
+        var json = await JsonAsync(reply, ct);
+        var access = json["access_token"]?.GetValue<string>() ?? throw new InvalidDataException("Google did not give a pass to upload with.");
+        var refresh = json["refresh_token"]?.GetValue<string>();
+        var expires = json["expires_in"]?.GetValue<int>() ?? 3600;
+        return new TokenSet(access, refresh, expires);
     }
+
+    /// <summary>Exchanges a stored refresh token for a fresh access token.</summary>
+    public async Task<TokenSet> RefreshAsync(string refreshToken, CancellationToken ct)
+    {
+        using var exchange = new HttpRequestMessage(HttpMethod.Post, "https://oauth2.googleapis.com/token")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["refresh_token"] = refreshToken,
+                ["client_id"] = clientId,
+                ["client_secret"] = clientSecret,
+                ["grant_type"] = "refresh_token",
+            }),
+        };
+        using var reply = await send(exchange, ct);
+        var json = await JsonAsync(reply, ct);
+        var access = json["access_token"]?.GetValue<string>() ?? throw new InvalidDataException("Google did not refresh the YouTube pass.");
+        var refresh = json["refresh_token"]?.GetValue<string>();
+        var expires = json["expires_in"]?.GetValue<int>() ?? 3600;
+        return new TokenSet(access, refresh ?? refreshToken, expires);
+    }
+
+    /// <summary>Swaps the one-time code for a pass to upload with. A code caught on the way is no use without the proof's secret half.</summary>
+    /// <returns>The access token, good for about an hour.</returns>
+    public async Task<string> TokenAsync(string code, string redirect, string verifier, CancellationToken ct) =>
+        (await ExchangeAsync(code, redirect, verifier, ct)).AccessToken;
 
     /// <summary>
     /// Sends a video and its details, a little at a time so the progress can be shown, and gives the new video's id.

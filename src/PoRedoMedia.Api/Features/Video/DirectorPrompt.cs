@@ -26,8 +26,8 @@ internal static class DirectorPrompt
     /// <summary>Longest title the director may give a video.</summary>
     public const int MaxTitleLength = 60;
 
-    private static readonly string[] Effects = ["None", "DeepFry", "MotionBlur", "Overlay", "Zoom"];
-    private static readonly string[] CaptionPositions = ["Top", "Center", "Bottom"];
+    private static readonly string[] Effects = ["None", "DeepFry", "MotionBlur", "Overlay", "Zoom", "FreezeFrame", "RageShake", "Wasted"];
+    private static readonly string[] CaptionPositions = ["Top", "Center", "Bottom", "Chyron", "Hud"];
 
     /// <summary>Longest transcript excerpt sent to the model; long monologues are truncated.</summary>
     private const int MaxTranscriptChars = 2_000;
@@ -47,6 +47,14 @@ internal static class DirectorPrompt
         - anime: over-the-top shonen battle parody. High melodrama, "Nani?!" moments, freeze-frame tension.
         - lynch: David Lynch surrealism. The ordinary made uncanny: deadpan dread, low drones and static, slow ominous
           zooms, flicker, cryptic captions said with total sincerity (THE OWLS ARE NOT WHAT THEY SEEM energy, never quoted).
+        - roastbattle: Comedy Central / Kill Tony roast battle. Savage, crass, ruthless burns on choices, ego, and competence.
+          Use FreezeFrame, RageShake, Wasted, skull/clown-wig/target-lock stickers, and biting captions.
+        - tabloid: deadpan satirical breaking-news parody (The Onion / cable-news outrage). Mock politicians, influencers,
+          and corporate PR spin. Strongly prefer captionPosition "Chyron" with headlines like "BREAKING: LOCAL MAN FAILS GRAVITY".
+        - podbro: unhinged alpha-podcast / crypto-bro / conspiracy rant over totally mundane footage. Use stonks-up,
+          mind-blown, verified-check, and Hud captions like "IQ: -50" or "SIGMA STATUS: REVOKED".
+        - commentsection: brutal Reddit / TikTok top-comment energy dissecting awkward micro-expressions and delusion.
+          Use crying-laugh, skull, popcorn, warning-sign, and Hud captions like "DIGNITY: 0%" or "L + RATIO".
 
         INPUT
         - Scene labels, one per line: [i] t=<seconds> energy=<0..1> subject=(x,y) "<what happens>" tags: <tags>.
@@ -67,12 +75,19 @@ internal static class DirectorPrompt
           lean towards "user favorite" sounds when they fit. Avoid repeating a sound.
         - Scale the effect to the energy: calm moments get visualEffect None and a light touch; high-energy moments earn an effect.
           Pick the one that fits what happens: Zoom punches in on a face or a reaction (a stare, a shocked look, a grin);
-          DeepFry for chaos and absurdity; MotionBlur for speed.
-        - Stickers: overlayAssetId is one of deal-with-it, laser-eyes, thug-life, red-circle, clown-wig, explosion, or null.
+          DeepFry for chaos and absurdity; MotionBlur for speed; FreezeFrame for a record-scratch awkward pause or dumb decision;
+          RageShake for angry/loud shock or Vine boom hits; Wasted for a total wipeout or public humiliation.
+        - Stickers: overlayAssetId is one of deal-with-it, laser-eyes, thug-life, red-circle, clown-wig, explosion,
+          skull, fire, crown, mind-blown, stonks-up, warning-sign, popcorn, trophy, crying-laugh, verified-check,
+          speech-pow, target-lock, or null.
+          Match the gag: skull (dead/cringe), fire (burn/chaos), crown (fake royalty), mind-blown (absurd reveal),
+          stonks-up (bad financial/crypto move), warning-sign (terrible idea), popcorn (drama), trophy (sarcastic win),
+          crying-laugh (roast payoff), verified-check (fake authority), speech-pow (loud comeback), target-lock (called out).
           Put stickers on the subject: overlayX/overlayY = the label's subject when it has one. overlayScale 0.5..2.
-          Use stickers sparingly — at most one in three cues.
-        - captionText: a short punchy meme caption (at most 6 words, e.g. BRO THOUGHT, WAIT FOR IT, EMOTIONAL DAMAGE, POV: MONDAY) or null.
-          Captions may quote or riff on the dialogue. captionPosition is Top, Center or Bottom.
+          Use stickers freely when they elevate the gag — up to one in two cues.
+        - captionText: a short punchy meme caption (at most 8 words, e.g. BRO THOUGHT, WAIT FOR IT, BREAKING: LOCAL MAN LOSES, DIGNITY: 0%) or null.
+          Captions may quote or riff on the dialogue, or drop a satirical topical jab. Avoid tired AI clichés.
+          captionPosition is Top, Center, Bottom, Chyron (cable-news breaking lower-third banner) or Hud (top-right video-game stat badge).
         - sceneDescription: at most 8 words. When labels are time-based placeholders, write "[Time-based placement]" and invent nothing.
         - selectionRationale: at most 12 words on why this sound fits (tone, timing, irony, reference).
         - isIronic is true when the sound deliberately contradicts the moment.
@@ -142,6 +157,10 @@ internal static class DirectorPrompt
             "drama" => "drama",
             "anime" => "anime",
             "lynch" => "lynch",
+            "roastbattle" => "roastbattle",
+            "tabloid" => "tabloid",
+            "podbro" => "podbro",
+            "commentsection" => "commentsection",
             _ => "standard",
         };
 
@@ -155,7 +174,9 @@ internal static class DirectorPrompt
         bool childIsIt = false,
         int pictures = 2,
         int chaos = 2,
-        int fame = 3)
+        int fame = 3,
+        string? topicalBrief = null,
+        string? userContext = null)
     {
         var visionNote = hasRealVisionData
             ? "Labels come from real frame analysis and speech."
@@ -178,8 +199,8 @@ internal static class DirectorPrompt
         var effects = chaos switch
         {
             0 => "Effects: none. visualEffect is always None.\n",
-            1 => "Effects: light. Never DeepFry; one Zoom or MotionBlur only on the very biggest moment.\n",
-            >= 3 => "Effects: wild. Give most cues a visualEffect (Zoom, DeepFry or MotionBlur), not only the high-energy ones.\n",
+            1 => "Effects: light. Never DeepFry or RageShake; one Zoom or MotionBlur only on the very biggest moment.\n",
+            >= 3 => "Effects: wild. Give most cues a visualEffect (Zoom, DeepFry, FreezeFrame, RageShake, Wasted, or MotionBlur), not only the high-energy ones.\n",
             _ => "",
         };
 
@@ -193,7 +214,10 @@ internal static class DirectorPrompt
             _ => "",
         };
 
-        return $"Persona: {Persona(memePersona)}\n{child}{more}{effects}{sounds}{visionNote}\n\n" +
+        var topical = string.IsNullOrWhiteSpace(topicalBrief) ? "" : $"Topical pulse (use only when genuinely funny, never forced): {topicalBrief.Trim()}\n";
+        var owner = string.IsNullOrWhiteSpace(userContext) ? "" : $"Inside jokes / owner roast angle (riff on these naturally): {userContext.Trim()}\n";
+
+        return $"Persona: {Persona(memePersona)}\n{child}{more}{effects}{sounds}{topical}{owner}{visionNote}\n\n" +
                $"Scene labels:\n{FormatLabels(labels)}\n" +
                $"Sound menu:\n{soundsCompact}\n" +
                BuildSpeechContext(transcript);

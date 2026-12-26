@@ -16,14 +16,18 @@ public sealed class RapRoastStep(
 {
     internal const int MaxMusicAttempts = 2;
 
-    /// <summary>The one way a roast is written: as hard as it goes, swearing allowed.</summary>
-    private const RoastIntensity Intensity = RoastIntensity.Nuclear;
-    private const bool ExplicitLanguage = true;
-
     public IReadOnlySet<MediaFunction> Handles { get; } = new HashSet<MediaFunction> { MediaFunction.RapRoast };
 
     public async Task ExecuteAsync(RunContext context, CancellationToken ct)
     {
+        var intensity = Enum.TryParse<RoastIntensity>(context.Option(RunOptions.RoastIntensity), ignoreCase: true, out var parsed)
+            ? parsed
+            : RoastIntensity.Nuclear;
+        var explicitLanguage = context.Option(RunOptions.RoastExplicit) != "0";
+        var musicPrompt = string.Equals(context.Option(RunOptions.RoastStyle), "rap", StringComparison.OrdinalIgnoreCase)
+            ? RapBattlePrompt
+            : StandUpPrompt;
+
         var image = ImageBytes.ForProcessing(await blobs.ReadAllBytesAsync(context.Current.SourcePath, ct));
 
         await context.ReportAsync("Studying the picture");
@@ -36,7 +40,7 @@ public sealed class RapRoastStep(
 
             // One call reads the picture and writes the first draft. Only when it fails does the
             // roast take the two-call path, which can fall back one stage at a time.
-            if (await lyricsWriter.ReadAndWriteAsync(image, tags, Intensity, ExplicitLanguage, ct) is { } both)
+            if (await lyricsWriter.ReadAndWriteAsync(image, tags, intensity, explicitLanguage, ct) is { } both)
             {
                 scene = SceneDescriber.FromSnapshot(both.Scene, both.Lyrics.ElapsedMs);
                 lyrics = both.Lyrics;
@@ -60,12 +64,12 @@ public sealed class RapRoastStep(
         {
             await context.ReportAsync(attempt == 1 ? "Writing the roast" : "Softening the roast");
             if (attempt > 1 || lyrics is null)
-                lyrics = await lyricsWriter.WriteAsync(scene.Text, tags, Intensity, softened: attempt > 1, ExplicitLanguage, ct);
+                lyrics = await lyricsWriter.WriteAsync(scene.Text, tags, intensity, softened: attempt > 1, explicitLanguage, ct);
             if (attempt == 1)
-                lyrics = await PolishAsync(context, lyrics, scene.Text, ct);
+                lyrics = await PolishAsync(context, lyrics, scene.Text, explicitLanguage, ct);
 
             await context.ReportAsync("Performing it");
-            track = await music.GenerateAsync(lyrics.Text, StandUpPrompt, ct);
+            track = await music.GenerateAsync(lyrics.Text, musicPrompt, ct);
             if (!track.Refused)
                 break;
             logger.LogInformation("Music provider refused attempt {Attempt}: {Reason}", attempt, track.RefusalReason);
@@ -92,9 +96,9 @@ public sealed class RapRoastStep(
     }
 
     /// <summary>The critic's pass over the first draft, said in the run's log.</summary>
-    private async Task<RoastLyrics> PolishAsync(RunContext context, RoastLyrics draft, string sceneText, CancellationToken ct)
+    private async Task<RoastLyrics> PolishAsync(RunContext context, RoastLyrics draft, string sceneText, bool explicitLanguage, CancellationToken ct)
     {
-        var (lyrics, critique) = await lyricsWriter.PolishAsync(draft, sceneText, ExplicitLanguage, ct);
+        var (lyrics, critique) = await lyricsWriter.PolishAsync(draft, sceneText, explicitLanguage, ct);
         if (critique is not null)
         {
             await context.ReportAsync(lyrics.Text == draft.Text
@@ -153,4 +157,9 @@ public sealed class RapRoastStep(
         + "comedian working a microphone, dry and conversational, with comic timing and pauses "
         + "for laughs. Small room tone, scattered crowd laughter and reactions. Little or no "
         + "musical backing; if any, a barely-there jazz brush loop under the voice.";
+
+    private const string RapBattlePrompt =
+        "A gritty roast battle rap performance over a punchy 92 BPM boom-bap hip-hop beat. "
+        + "Confident rhythmic rap delivery with sharp punchlines, tight flow, crisp drums, "
+        + "deep bassline and hype crowd reactions after the best bars.";
 }

@@ -247,3 +247,23 @@
 .mv-yt-item.failed > .rzi { color: var(--rz-danger); }
 .mv-yt-text { display: flex; flex-direction: column; gap: 0.15rem; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .mv-yt-gone { text-decoration: line-through; color: var(--rz-text-secondary-color); }
+
+/* Library picker dialog, storyboard editor, and trim badge. */
+.mv-picker-list { display: flex; flex-direction: column; gap: 0.45rem; max-height: 22rem; overflow-y: auto; }
+.mv-picker-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.55rem; border: 1px solid var(--po-line); border-radius: 8px; cursor: pointer; }
+.mv-picker-row.picked { border-color: var(--rz-primary); background: color-mix(in srgb, var(--rz-primary) 8%, transparent); }
+.mv-picker-row img { width: 4rem; height: 2.5rem; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
+.mv-picker-meta { display: flex; flex-direction: column; min-width: 0; }
+.mv-picker-meta strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.mv-storyboard { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--po-line); }
+.mv-clip-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.mv-clip-card { border: 1px solid var(--po-line); border-radius: 10px; padding: 0.6rem; background: var(--po-glass); }
+.mv-clip-head { display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; }
+.mv-clip-head img { width: 4.5rem; height: 2.75rem; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
+.mv-clip-meta { flex: 1 1 12rem; min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; }
+.mv-clip-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv-clip-snippet { font-size: 0.8rem; color: var(--rz-text-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv-clip-actions { flex-shrink: 0; }
+.mv-clip-editor { display: flex; flex-direction: column; gap: 0.55rem; margin-top: 0.65rem; padding-top: 0.65rem; border-top: 1px solid var(--po-line); }
+.mv-yt-conn { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem; padding: 0.5rem 0.65rem; border: 1px solid var(--po-success); border-radius: 8px; background: color-mix(in srgb, var(--po-success) 10%, transparent); }

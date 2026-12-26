@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using Microsoft.AspNetCore.DataProtection;
 using PoRedoMedia.Movie.Library;
 using PoRedoMedia.Movie.Pictures;
 using PoRedoMedia.Movie.Render;
@@ -305,13 +306,63 @@ public sealed partial class MovieStudio
 
     private sealed record PendingUpload(string MovieId, MovieUploadRequest Request, string Verifier, string Redirect);
 
+    private sealed record StoredYouTubeToken(string ProtectedRefreshToken, bool CanDelete);
+
     private readonly ConcurrentDictionary<string, PendingUpload> _signIns = new();
 
+    private string YouTubeTokenFile => Path.Combine(Home, "youtube-token.json");
+
+    public bool YouTubeConnected => LoadYouTubeToken() is not null;
+
+    public void DisconnectYouTube()
+    {
+        try
+        {
+            if (File.Exists(YouTubeTokenFile))
+                File.Delete(YouTubeTokenFile);
+        }
+        catch (IOException)
+        {
+            // Best effort.
+        }
+    }
+
+    private (string RefreshToken, bool CanDelete)? LoadYouTubeToken()
+    {
+        if (youTubeProtector is null || !File.Exists(YouTubeTokenFile))
+            return null;
+        try
+        {
+            var stored = MovieJson.Load<StoredYouTubeToken?>(YouTubeTokenFile, null);
+            if (stored is null || string.IsNullOrWhiteSpace(stored.ProtectedRefreshToken))
+                return null;
+            return (youTubeProtector.Unprotect(stored.ProtectedRefreshToken), stored.CanDelete);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private void SaveYouTubeToken(string refreshToken, bool canDelete)
+    {
+        if (youTubeProtector is null || string.IsNullOrWhiteSpace(refreshToken))
+            return;
+        try
+        {
+            var protectedToken = youTubeProtector.Protect(refreshToken);
+            MovieJson.Save(YouTubeTokenFile, new StoredYouTubeToken(protectedToken, canDelete));
+        }
+        catch (Exception)
+        {
+            // Best effort.
+        }
+    }
+
     /// <summary>
-    /// Begins an upload to YouTube: the user signs in with Google in a new tab, and Google sends that tab back here
-    /// with a one-time code (<see cref="CompleteUpload"/>). The sign-in is used for this upload alone.
+    /// Begins an upload to YouTube. When a remembered connection is stored with the needed scope, the job starts
+    /// immediately and returns (null, null); otherwise returns the Google OAuth page URL to open.
     /// </summary>
-    /// <returns>The Google page to open, or why the upload cannot go ahead.</returns>
     public (string? Url, string? Error) BeginUpload(OpenMovie open, MovieUploadRequest request, string redirect)
     {
         if (engine.YouTube() is not { } youTube) return (null, "Uploading to YouTube is not set up on this server.");
@@ -322,12 +373,34 @@ public sealed partial class MovieStudio
         if (request.DeleteOnly && replace is null) return (null, "Paste the link of the video to delete.");
         if (!request.DeleteOnly && EpisodeBuilder.LatestMaster(open.Folder) is null)
             return (null, "Render the finished video first.");
+
+        var needsDelete = replace is not null;
+        if (LoadYouTubeToken() is { } saved && (!needsDelete || saved.CanDelete))
+        {
+            var problem = StartYouTubeJob(open, youTube, request, replace, async ct =>
+            {
+                try
+                {
+                    var tokens = await youTube.RefreshAsync(saved.RefreshToken, ct);
+                    if (tokens.RefreshToken is { Length: > 0 } updated && updated != saved.RefreshToken)
+                        SaveYouTubeToken(updated, saved.CanDelete);
+                    return tokens.AccessToken;
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    DisconnectYouTube();
+                    throw new InvalidOperationException("Your saved YouTube connection expired. Sign in again to reconnect.", e);
+                }
+            });
+            return problem is null ? (null, null) : (null, problem);
+        }
+
         var (verifier, challenge) = YouTube.NewProof();
         var state = YouTube.NewState();
         _signIns.Clear(); // one sign-in at a time: starting another forgets the last
         _signIns[state] = new PendingUpload(open.Id, request, verifier, redirect);
         // Deleting needs a wider pass than uploading, so it is asked for only when a video is to be deleted.
-        return (youTube.SignInPage(redirect, state, challenge, delete: replace is not null).AbsoluteUri, null);
+        return (youTube.SignInPage(redirect, state, challenge, delete: needsDelete, offline: request.RememberConnection).AbsoluteUri, null);
     }
 
     /// <returns>What to tell the user in the tab Google sent back.</returns>
@@ -336,15 +409,29 @@ public sealed partial class MovieStudio
         if (state is null || !_signIns.TryRemove(state, out var pending) || code is null || engine.YouTube() is not { } youTube || Open(pending.MovieId) is not { } open)
             return "Sign-in was not finished. You can close this tab and go back to PoRedoMedia.";
         var replace = YouTubeLinks.VideoId(pending.Request.Replace);
-        if (pending.Request.DeleteOnly && replace is { } doomed)
+        var problem = StartYouTubeJob(open, youTube, pending.Request, replace, async ct =>
         {
-            var refused = Start("Deleting from YouTube", open.Id, open.Folder, async (job, ct) =>
+            var tokens = await youTube.ExchangeAsync(code, pending.Redirect, pending.Verifier, ct);
+            if (pending.Request.RememberConnection && tokens.RefreshToken is { Length: > 0 } refresh)
+                SaveYouTubeToken(refresh, replace is not null);
+            return tokens.AccessToken;
+        });
+        if (pending.Request.DeleteOnly && replace is not null)
+            return problem ?? "Signed in. The video is being deleted; you can close this tab and go back to PoRedoMedia.";
+        return problem ?? "Signed in. The upload has started; you can close this tab and go back to PoRedoMedia.";
+    }
+
+    private string? StartYouTubeJob(OpenMovie open, YouTube youTube, MovieUploadRequest request, string? replace, Func<CancellationToken, Task<string>> getTokenAsync)
+    {
+        if (request.DeleteOnly && replace is { } doomed)
+        {
+            return Start("Deleting from YouTube", open.Id, open.Folder, async (job, ct) =>
             {
                 var link = YouTubeLinks.Watch(doomed);
                 try
                 {
-                    Report(job, "Signed in. Getting Google's permission to delete", 0.05);
-                    var token = await youTube.TokenAsync(code, pending.Redirect, pending.Verifier, ct);
+                    Report(job, "Getting Google's permission to delete", 0.05);
+                    var token = await getTokenAsync(ct);
                     Report(job, $"Deleting {link}", 0.5);
                     await youTube.DeleteAsync(token, doomed, ct);
                 }
@@ -357,17 +444,16 @@ public sealed partial class MovieStudio
                 Logged(open, new YouTubeEventDto("deleted", link, TitleOf(open, link), "", DateTimeOffset.Now));
                 job.Message = $"Deleted {link} from your channel at {DateTimeOffset.Now:HH:mm}. It is gone for good, with its views and comments.";
             });
-            return refused ?? "Signed in. The video is being deleted; you can close this tab and go back to PoRedoMedia.";
         }
-        var problem = Start(replace is null ? "Uploading to YouTube" : "Replacing the video on YouTube", open.Id, open.Folder, async (job, ct) =>
+        return Start(replace is null ? "Uploading to YouTube" : "Replacing the video on YouTube", open.Id, open.Folder, async (job, ct) =>
         {
             Report(job, "Signing in to Google", 0.01);
-            var token = await youTube.TokenAsync(code, pending.Redirect, pending.Verifier, ct);
+            var token = await getTokenAsync(ct);
             var show = BeatPlan.ShowOf(open.Episode.Structure);
-            var privacy = Enum.TryParse<Privacy>(pending.Request.Privacy, out var chosen) ? chosen : Privacy.Private;
-            var seen = pending.Request.PublishAt is { } at ? $"private until {at.ToLocalTime():d MMM yyyy, HH:mm}, then public" : privacy.ToString().ToLowerInvariant();
-            var tags = pending.Request.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            UploadDetails Details(string title, string description) => new(title, description, tags, privacy, pending.Request.PublishAt)
+            var privacy = Enum.TryParse<Privacy>(request.Privacy, out var chosen) ? chosen : Privacy.Private;
+            var seen = request.PublishAt is { } at ? $"private until {at.ToLocalTime():d MMM yyyy, HH:mm}, then public" : privacy.ToString().ToLowerInvariant();
+            var tags = request.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            UploadDetails Details(string title, string description) => new(title, description, tags, privacy, request.PublishAt)
             {
                 // Every video goes up as not made for kids, as the owner chose (2026-11-24): comments and notifications stay on.
                 MadeForKids = false,
@@ -375,12 +461,12 @@ public sealed partial class MovieStudio
             };
 
             var video = EpisodeBuilder.LatestMaster(open.Folder) ?? throw new InvalidOperationException("The finished video is not in the export folder any more. Render it again.");
-            var title = pending.Request.Title.Trim() is { Length: > 0 } typed ? typed : open.Episode.Title;
+            var title = request.Title.Trim() is { Length: > 0 } typed ? typed : open.Episode.Title;
             var size = new FileInfo(video).Length / (1024.0 * 1024);
             string id;
             try
             {
-                id = await youTube.UploadAsync(token, video, Details(title, pending.Request.Description),
+                id = await youTube.UploadAsync(token, video, Details(title, request.Description),
                     new Sink<double>(p => Report(job, FormattableString.Invariant($"Sending the video to YouTube: {p * size:0} of {size:0} MB"), 0.02 + 0.93 * p)), ct);
             }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -425,7 +511,6 @@ public sealed partial class MovieStudio
             if (problems.Count > 0) job.Error = string.Join(' ', problems);
             job.Message = $"Uploaded “{title}” at {DateTimeOffset.Now:HH:mm}, {seen}: {open.VideoLink}.{replaced} YouTube may take a few minutes to finish processing it.";
         });
-        return problem ?? "Signed in. The upload has started; you can close this tab and go back to PoRedoMedia.";
     }
 
     /// <summary>Where a movie's YouTube history is kept: beside it, so it outlasts the tab and a restart.</summary>
@@ -540,7 +625,8 @@ public sealed partial class MovieStudio
             clips, runtime, meta, open.History.CanUndo, open.History.CanRedo,
             episode.MusicPath is { } music && File.Exists(music) ? Path.GetFileName(music)["music-".Length..] : null,
             toMake, episode.Clips.Any(c => c.Draft), OffSeriesLook(open), preview, PublishOf(open), spendLines,
-            episode.RoastVoice, episode.CrudeRoast, MixOf(episode).Encode(), episode.Clips.Select(c => c.Narrator).FirstOrDefault(n => n is not null));
+            episode.RoastVoice, episode.CrudeRoast, MixOf(episode).Encode(), episode.Clips.Select(c => c.Narrator).FirstOrDefault(n => n is not null),
+            episode.Captions.BurnCaptions, episode.RoastContext);
     }
 
     private MoviePublishDto PublishOf(OpenMovie open)
@@ -557,6 +643,7 @@ public sealed partial class MovieStudio
         var size = master is null ? null : string.Create(CultureInfo.InvariantCulture, $"{new FileInfo(master).Length / 1_048_576.0:0.0} MB");
         var youTube = YouTubeLog(open);
         return new MoviePublishDto(Link(open, master), master is null ? null : Path.GetFileName(master), size, title, description, string.Join(", ", notes?.Tags ?? []), chapters,
-            Link(open, thumbnail), [.. open.ThumbnailChoices.Where(File.Exists).Select(Temp)], open.VideoLink ?? LiveVideo(youTube), [.. youTube]);
+            Link(open, thumbnail), [.. open.ThumbnailChoices.Where(File.Exists).Select(Temp)], open.VideoLink ?? LiveVideo(youTube), [.. youTube],
+            name is null ? null : Link(open, name + ".srt"), name is null ? null : Link(open, name + ".vtt"));
     }
 }

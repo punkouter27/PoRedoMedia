@@ -134,9 +134,9 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FFmpegRunner ffmp
         // Numbered, so the series' videos sort in order wherever they are put.
         var number = episode.Number > 0 ? $"{episode.Number:00}-" : "";
         var output = Path.Combine(folder, "export", $"{number}{ProjectStore.Slug(episode.Title)}-{preset.Height}p{preset.Fps}.mp4");
-        var (marks, end) = await RenderAsync(episode, folder, preset, straps: true, brand, output, progress, ct);
+        var (marks, end, captions) = await RenderAsync(episode, folder, preset, straps: true, brand, output, progress, ct);
 
-        // Beside the video, ready to upload with it: chapter list and a cover picture (no subtitle file since 2026-11-17). A chapter to each
+        // Beside the video, ready to upload with it: chapter list, cover picture, and SRT/VTT subtitles. A chapter to each
         // beat, as the finished timeline has them, and the intro and outro; one too short for YouTube joins its
         // neighbour, and too few chapters for YouTube means no list, so none is left from an earlier render.
         var name = Path.ChangeExtension(output, null);
@@ -148,6 +148,18 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FFmpegRunner ffmp
             await File.WriteAllTextAsync(name + ".chapters.txt", chapters, ct);
         else
             File.Delete(name + ".chapters.txt");
+
+        var srt = SubtitleWriter.BuildSrt(captions);
+        if (srt.Length > 0)
+        {
+            await File.WriteAllTextAsync(name + ".srt", srt, ct);
+            await File.WriteAllTextAsync(name + ".vtt", SubtitleWriter.BuildVtt(captions), ct);
+        }
+        else
+        {
+            File.Delete(name + ".srt");
+            File.Delete(name + ".vtt");
+        }
         if (episode.Cover() is { } cover)
         {
             var thumbnail = Files.NewScratchFile(".png");
@@ -174,7 +186,7 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FFmpegRunner ffmp
         try
         {
             CopyTitleFont(work);
-            var picture = (await DrawClipsAsync(episode, _ => slot, Draft, false, brand, [index], work, cache, null, ct))[index]!;
+            var picture = (await DrawClipsAsync(episode, _ => slot, Draft, false, brand, [index], work, cache, null, ct, _ => narration))[index]!;
             return await cache.GetOrCreateAsync(["clip with its sound", picture, narration.AudioPath], ".mp4", scratch =>
                 ffmpeg.RunAsync(EpisodeFFmpegArgs.Mux(picture, narration.AudioPath, scratch), work, null, null, ct));
         }
@@ -199,7 +211,7 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FFmpegRunner ffmp
         }
     }
 
-    private async Task<(IReadOnlyList<ClipMark> Marks, TimeSpan End)> RenderAsync(
+    private async Task<(IReadOnlyList<ClipMark> Marks, TimeSpan End, IReadOnlyList<TimedCaptionSegment> Captions)> RenderAsync(
         Episode episode, string folder, ExportPreset preset, bool straps, Brand? brand, string output, IProgress<RenderProgress>? progress, CancellationToken ct)
     {
         // The job has three stages. Their shares of the bar are rough but fixed, so it only ever moves forward.
@@ -229,7 +241,7 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FFmpegRunner ffmp
 
             CopyTitleFont(work);
             var pictures = await DrawClipsAsync(episode, i => slots[i + first], preset, straps, brand, [.. Enumerable.Range(0, count)], work, cache,
-                (activity, fraction, clips) => progress?.Report(new RenderProgress(activity, VoiceShare + DrawShare * fraction, clips)), ct);
+                (activity, fraction, clips) => progress?.Report(new RenderProgress(activity, VoiceShare + DrawShare * fraction, clips)), ct, i => narrations[i]);
 
             // The bookends' pictures run exactly their slots, which the crossfade into the next clip shortens a little.
             List<string> joined = ends is null ? [.. pictures.OfType<string>()]
@@ -260,7 +272,8 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FFmpegRunner ffmp
                 marks.Insert(0, new ClipMark("Intro", TimeSpan.Zero, sounds[0].AudioPath, Bookend: true));
                 marks.Add(new ClipMark("Outro", slots[^1].Start, sounds[^1].AudioPath, Bookend: true));
             }
-            return (marks, total);
+            var captions = narrations.Select((n, i) => new TimedCaptionSegment(slots[i + first].Start, n.Words, episode.Clips[i].Active.Dialogue, slots[i + first].VideoLength)).ToList();
+            return (marks, total, captions);
         }
         finally
         {
@@ -278,7 +291,8 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FFmpegRunner ffmp
     /// <param name="which">The places of the clips to draw; the others are left null.</param>
     /// <param name="report">Told how the drawing is going: in words, how far through it is (0 to 1), and how far each clip has got.</param>
     private async Task<string?[]> DrawClipsAsync(Episode episode, Func<int, Slot> slotOf, ExportPreset preset, bool straps,
-        Brand? brand, IReadOnlyList<int> which, string work, MediaCache cache, Action<string, double, double[]>? report, CancellationToken ct)
+        Brand? brand, IReadOnlyList<int> which, string work, MediaCache cache, Action<string, double, double[]>? report, CancellationToken ct,
+        Func<int, Narration>? narrationOf = null)
     {
         var count = episode.Clips.Count;
         var pictures = new string?[count];
@@ -320,15 +334,21 @@ public sealed partial class EpisodeBuilder(INarrator narrator, FFmpegRunner ffmp
             // and names the beat with a strap on frosted glass, so the viewer sees where the episode has got to.
             var newBeat = clip.Beat is { } beat && (i == 0 || episode.Clips[i - 1].Beat != beat) ? beat : null;
             var polish = new Polish(brand?.Kit.Captions.AccentColor ?? new CaptionStyle().AccentColor, brand?.Kit.Grain == true, NewBeat: (newBeat is not null || episode.EveryCut || NewScene(episode, i)) && i > 0);
-            // No captions of what is said are drawn (removed 2026-11-17); the strap is the only text burned in here.
+            // Burn-in captions share the ASS pass with the beat strap when enabled; the frosted glass only sits behind a beat strap.
+            var burnCaptions = episode.Captions.BurnCaptions;
+            var narration = burnCaptions ? narrationOf?.Invoke(i) : null;
             string? strapFile = null;
-            if (straps && newBeat is not null)
+            if (straps && (newBeat is not null || burnCaptions))
             {
                 strapFile = $"strap_{i:00}.ass"; // timed from the start of this clip
-                var text = AssStrap.Build(polish.Accent, preset.Portrait, newBeat);
+                var text = AssStrap.Build(polish.Accent, preset.Portrait, newBeat,
+                    burnCaptions ? narration?.Words ?? [] : null,
+                    burnCaptions ? clip.Active.Dialogue : null,
+                    slot.VideoLength);
                 await File.WriteAllTextAsync(Path.Combine(work, strapFile), text, token);
                 made.Add(text);
-                polish = polish with { Strap = newBeat };
+                if (newBeat is not null)
+                    polish = polish with { Strap = newBeat };
             }
             // The camera move comes from the clip itself, so a clip keeps its move when the order changes.
             IReadOnlyList<string> Args(string to) =>

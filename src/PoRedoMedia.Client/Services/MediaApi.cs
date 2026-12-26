@@ -69,12 +69,28 @@ public sealed class MediaApi(HttpClient http)
             : (null, await ReasonAsync(response));
     }
 
+    /// <summary>The item's existing public link and view count, or null if not shared.</summary>
+    public async Task<ShareLinkDto?> GetShareAsync(Guid id)
+    {
+        using var response = await http.GetAsync($"api/media/{id}/share");
+        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync(WireJson.Default.ShareLinkDto) : null;
+    }
+
     /// <summary>The item's public link. Asking again returns the same one.</summary>
     public async Task<(ShareLinkDto? Link, string? Error)> ShareAsync(Guid id)
     {
         using var response = await http.PostAsync($"api/media/{id}/share", null);
         return response.IsSuccessStatusCode
             ? (await response.Content.ReadFromJsonAsync(WireJson.Default.ShareLinkDto), null)
+            : (null, await ReasonAsync(response));
+    }
+
+    /// <summary>Creates a single public share page containing multiple items.</summary>
+    public async Task<(ShareBundleDto? Bundle, string? Error)> ShareBundleAsync(ShareBundleRequest request)
+    {
+        using var response = await http.PostAsJsonAsync("api/share/bundle", request, WireJson.Default.ShareBundleRequest);
+        return response.IsSuccessStatusCode
+            ? (await response.Content.ReadFromJsonAsync(WireJson.Default.ShareBundleDto), null)
             : (null, await ReasonAsync(response));
     }
 

@@ -8,6 +8,9 @@ namespace PoRedoMedia.Api.Features.Render;
 /// is a narrator to be heard over them (a Create Movie clip). 0 = the usual mix; below 0 plays them louder than usual.
 /// </param>
 /// <param name="CaptionFontSize">The meme captions' font size.</param>
+/// <param name="DramaticSilence">When true, drops source audio to silence for 0.4s right before roast punchlines.</param>
+/// <param name="BassBoost">When true, applies heavy bass boost to meme sound effects.</param>
+/// <param name="Bleep">When true, TV-bleeps profanity inside roast voice clips.</param>
 public sealed record RenderJob(
     MediaId MediaId,
     string SourceBlobPath,
@@ -18,7 +21,10 @@ public sealed record RenderJob(
     double TrimStartSeconds = 0,
     double? TrimSeconds = null,
     double SoundsUnderDb = 0,
-    int CaptionFontSize = 36);
+    int CaptionFontSize = 36,
+    bool DramaticSilence = false,
+    bool BassBoost = false,
+    bool Bleep = false);
 
 /// <summary>A cue as the renderer sees it: its sound, and the look around it.</summary>
 /// <param name="SoundPath">
@@ -32,6 +38,7 @@ public sealed record RenderJob(
 /// The gain that brings this clip to the shared loudness target, so meme sounds and roast lines
 /// play at the same level. Measured by the renderer; null = left as it is.
 /// </param>
+/// <param name="BleepWindows">Comma-separated local start-end second ranges inside a voice clip to mute and replace with a 1 kHz bleep tone.</param>
 public readonly record struct RenderVisualEntry(
     long TimestampMs,
     string SoundPath,
@@ -44,4 +51,5 @@ public readonly record struct RenderVisualEntry(
     double? OverlayScale = null,
     bool Voice = false,
     int DurationMs = 0,
-    double? GainDb = null);
+    double? GainDb = null,
+    string? BleepWindows = null);

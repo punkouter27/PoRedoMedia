@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using Microsoft.AspNetCore.DataProtection;
 using PoRedoMedia.Movie.Library;
 using PoRedoMedia.Movie.Pictures;
 using PoRedoMedia.Movie.Render;
@@ -10,14 +11,15 @@ using PoRedoMedia.Shared.Models;
 namespace PoRedoMedia.Api.Features.Movies;
 
 /// <summary>One user's studios, made the first time each is asked for and kept while the server runs.</summary>
-public sealed class MovieStudios(MovieEngine engine, IMediaRepository media, BlobStorageService blobs, IEnumerable<IRunStep> steps, IRenderQuota quota)
+public sealed class MovieStudios(MovieEngine engine, IMediaRepository media, BlobStorageService blobs, IEnumerable<IRunStep> steps, IRenderQuota quota, IDataProtectionProvider dataProtection)
 {
     private readonly ConcurrentDictionary<string, MovieStudio> _studios = new();
+    private readonly IDataProtector _youTubeProtector = dataProtection.CreateProtector("PoRedoMedia.YouTube.v1");
 
     /// <summary>The step that runs Meme-ify (and the roast) for the Create page, which every movie clip goes through too.</summary>
     private readonly IRunStep? _memes = steps.FirstOrDefault(s => s.Handles.Contains(PoRedoMedia.Shared.Enums.MediaFunction.Memeify));
 
-    public MovieStudio For(UserId user) => _studios.GetOrAdd(user.Value, _ => new MovieStudio(engine, user, media, blobs, _memes, quota));
+    public MovieStudio For(UserId user) => _studios.GetOrAdd(user.Value, _ => new MovieStudio(engine, user, media, blobs, _memes, quota, _youTubeProtector));
 
     /// <summary>Whether a job is under way in the user folder <paramref name="home"/>, for the sweep.</summary>
     public bool IsWorkingIn(string home) =>
@@ -56,7 +58,7 @@ public sealed class OpenMovie(string id, string folder, Episode episode)
 /// ponytail: open movies, undo history and the job live in this server's memory, as they lived in the desktop app's.
 /// A restart forgets the undo steps and stops a job; everything made is on disk and is picked up again.
 /// </remarks>
-public sealed partial class MovieStudio(MovieEngine engine, UserId user, IMediaRepository media, BlobStorageService blobs, IRunStep? memes, IRenderQuota quota)
+public sealed partial class MovieStudio(MovieEngine engine, UserId user, IMediaRepository media, BlobStorageService blobs, IRunStep? memes, IRenderQuota quota, IDataProtector? youTubeProtector = null)
 {
     private readonly ConcurrentDictionary<string, OpenMovie> _open = new(StringComparer.Ordinal);
     private readonly Lock _gate = new();

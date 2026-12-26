@@ -32,3 +32,15 @@
 
 .comic-settings { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.6rem 0.75rem; border: 1px solid var(--po-line, var(--rz-base-300)); border-radius: var(--po-radius-sm); }
 .comic-cost { font-size: 0.82rem; color: var(--rz-text-secondary-color); font-variant-numeric: tabular-nums; }
+
+::deep .comic-draft { display: flex; flex-direction: column; gap: 0.75rem; }
+.comic-draft-section { display: flex; flex-direction: column; gap: 0.5rem; }
+.comic-draft-char { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.comic-draft-name { min-width: 5.5rem; font-weight: 600; font-size: 0.85rem; }
+.comic-draft-panel { display: flex; flex-direction: column; gap: 0.45rem; padding: 0.65rem; border: 1px solid var(--po-line, var(--rz-base-300)); border-radius: var(--po-radius-sm); }
+
+.comic-panels-edit { border: 1px solid var(--po-line, var(--rz-base-300)); border-radius: var(--po-radius-sm); padding: 0.6rem 0.75rem; }
+.comic-panels-edit summary { cursor: pointer; font-weight: 600; }
+.comic-panels-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; margin-top: 0.75rem; }
+.comic-panel-card { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.5rem; border: 1px solid var(--po-line, var(--rz-base-300)); border-radius: var(--po-radius-sm); }
+.comic-panel-card img { width: 100%; border-radius: var(--po-radius-sm); }

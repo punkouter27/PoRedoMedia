@@ -21,7 +21,24 @@ public sealed class MovieFilm(MediaDto media)
     /// <summary>What is said in it is known: heard by the server, or here.</summary>
     public bool Heard { get; set; }
 
-    public TimeSpan Length => TimeSpan.FromSeconds(Media.DurationSeconds ?? 0);
+    public double? TrimStartSeconds { get; set; }
+
+    public double? TrimEndSeconds { get; set; }
+
+    public bool IsTrimmed => TrimStartSeconds is not null || TrimEndSeconds is not null;
+
+    public TimeSpan OriginalLength => TimeSpan.FromSeconds(Media.DurationSeconds ?? 0);
+
+    public TimeSpan Length
+    {
+        get
+        {
+            var full = Media.DurationSeconds ?? 0;
+            var start = TrimStartSeconds ?? 0;
+            var end = TrimEndSeconds ?? full;
+            return TimeSpan.FromSeconds(Math.Max(0, end - start));
+        }
+    }
 }
 
 /// <summary>
@@ -95,7 +112,23 @@ public sealed class MovieStore(MovieApi api, IJSRuntime js, AppSettings settings
     /// <summary>A full wide video, an upright Short, or the app's pick (<see cref="MovieLessonRequest.AutoFormat"/>).</summary>
     public string Format { get; set; } = MovieLessonRequest.FullFormat;
 
+    /// <summary>Whether to burn word-synced captions into rendered clips.</summary>
+    public bool BurnCaptions { get; set; }
+
+    /// <summary>Optional inside jokes, names, or topical roast angles fed into every clip.</summary>
+    public string RoastContext { get; set; } = "";
+
     public List<MovieFilm> FilmList { get; } = [];
+
+    public void MoveFilm(int fromIndex, int toIndex)
+    {
+        if (fromIndex < 0 || fromIndex >= FilmList.Count || toIndex < 0 || toIndex >= FilmList.Count || fromIndex == toIndex)
+            return;
+        var item = FilmList[fromIndex];
+        FilmList.RemoveAt(fromIndex);
+        FilmList.Insert(toIndex, item);
+        Notify();
+    }
 
     public MovieShowDto? ShowInfo => Config?.Shows.FirstOrDefault(s => s.Value == Show);
 
@@ -380,9 +413,9 @@ public sealed class MovieStore(MovieApi api, IJSRuntime js, AppSettings settings
     /// <summary>Starts a new movie's script, or the whole video from the films.</summary>
     /// <summary>What a new movie is made from: the form's fields as they are now (checked by <c>MovieLessonRequestValidator</c>).</summary>
     public MovieLessonRequest LessonRequest() => new(Show, Kit?.Structure ?? "", Topic, Second, Number,
-        [.. FilmList.Select(f => new MovieFilmDto(f.Media.Id, f.Note, f.OwnSound))], Prefs.ExportPreset,
+        [.. FilmList.Select(f => new MovieFilmDto(f.Media.Id, f.Note, f.OwnSound, f.TrimStartSeconds, f.TrimEndSeconds))], Prefs.ExportPreset,
         string.IsNullOrWhiteSpace(RoastVoice) ? null : RoastVoice, Mix.Crude, string.IsNullOrWhiteSpace(Title) ? null : Title.Trim(), Mix.Encode(), Narrator.Encode(),
-        Auto, Cut, Format);
+        Auto, Cut, Format, BurnCaptions, string.IsNullOrWhiteSpace(RoastContext) ? null : RoastContext.Trim());
 
     /// <summary>Auto mode: the films alone, and the app decides everything else.</summary>
     public MovieLessonRequest JustMakeRequest() => LessonRequest() with

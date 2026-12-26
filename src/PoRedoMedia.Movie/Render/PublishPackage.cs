@@ -25,7 +25,8 @@ public static class PublishPackage
 
     /// <summary>The file names inside the zip.</summary>
     public const string YouTubeVideo = "youtube-video.mp4", TikTokVideo = "tiktok-video-9x16.mp4", Thumbnail = "youtube-thumbnail.jpg",
-        YouTubeText = "youtube.txt", TikTokText = "tiktok.txt", Readme = "README.txt";
+        YouTubeText = "youtube.txt", TikTokText = "tiktok.txt", Readme = "README.txt",
+        SubtitlesSrt = "subtitles.srt", SubtitlesVtt = "subtitles.vtt";
 
     /// <summary>The TikTok frame and longest video the package makes for it.</summary>
     public const int TikTokWidth = 1080, TikTokHeight = 1920;

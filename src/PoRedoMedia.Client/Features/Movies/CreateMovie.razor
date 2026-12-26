@@ -45,7 +45,7 @@
             }
         </section>
 
-        <MovieFilmsStep Film="Film" FilmAdded="FilmAdded" />
+        <MovieFilmsStep Film="Film" Films="Films" FilmAdded="FilmAdded" />
 
         @if (Store.Movie is { } movie)
         {
@@ -72,6 +72,7 @@
                     </RadzenSplitButton>
                 </div>
                 <span class="mv-meta">@movie.Meta</span>
+                <MovieStoryboardStep />
                 <MovieVideoStep />
             </section>
         }
@@ -119,6 +120,9 @@
 
     /// <summary>A Library video to add to the films: sent by the Library's "Make a movie", or by Create, which takes photos only.</summary>
     [SupplyParameterFromQuery] public Guid? Film { get; set; }
+
+    /// <summary>Several Library videos (comma-separated GUIDs) sent by the Library's bulk "Make movie" action.</summary>
+    [SupplyParameterFromQuery] public string? Films { get; set; }
 
     protected override async Task OnInitializedAsync()
     {

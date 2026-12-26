@@ -98,7 +98,9 @@ public sealed partial class MovieStudio
         // ---- In what order, and which films are one scene ----
         var used = kept.Select(k => k.Film).Distinct().ToList();
         var facts = used.Select(i => films[i].Facts).ToList();
-        var order = Arrange.Order(facts, [.. used.Select(i => kept.Where(k => k.Film == i).Max(k => k.Part.Score))], VideoKinds.InTimeOrder(kind));
+        var order = !request.Auto && !best
+            ? Enumerable.Range(0, used.Count).ToArray()
+            : Arrange.Order(facts, [.. used.Select(i => kept.Where(k => k.Film == i).Max(k => k.Part.Score))], VideoKinds.InTimeOrder(kind));
         var (scene, _) = Arrange.Scenes(facts);
         var shown = order.SelectMany(o => kept.Where(k => k.Film == used[o]).Select(k => (k.Film, k.Part, Scene: scene[o]))).ToList();
 

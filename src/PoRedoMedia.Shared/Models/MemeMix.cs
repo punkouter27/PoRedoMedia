@@ -12,7 +12,8 @@ namespace PoRedoMedia.Shared.Models;
 public sealed record MemeMix(
     int Meanness, int Swearing, int Jokes, int Sounds, int Pictures,
     string Style = "auto", int SoundVolume = 2, int Chaos = 2, string Target = "mix", int Fame = 3,
-    int CaptionSize = 2, bool CaptionsTop = false, string Turns = "room", int Laughs = 0)
+    int CaptionSize = 2, bool CaptionsTop = false, string Turns = "room", int Laughs = 0,
+    bool Bleep = false)
 {
     public const int Max = 4;
 
@@ -68,7 +69,8 @@ public sealed record MemeMix(
 
     /// <summary>Meme-ify styles (the director's personas); "auto" is the series' own (sitcom for kids, standard otherwise).</summary>
     public static readonly (string Id, string Name)[] Styles =
-        [("auto", "Auto"), ("standard", "Internet"), ("brainrot", "Brainrot"), ("mlg", "MLG"), ("sitcom", "Sitcom"), ("drama", "Drama"), ("anime", "Anime"), ("lynch", "David Lynch")];
+        [("auto", "Auto"), ("standard", "Internet"), ("brainrot", "Brainrot"), ("mlg", "MLG"), ("sitcom", "Sitcom"), ("drama", "Drama"), ("anime", "Anime"), ("lynch", "David Lynch"),
+         ("roastbattle", "Roast Battle"), ("tabloid", "Breaking Satire"), ("podbro", "Podcast Bro"), ("commentsection", "Comment Section")];
 
     /// <summary>What the roast picks on most.</summary>
     public static readonly (string Id, string Name)[] Targets =
@@ -92,7 +94,7 @@ public sealed record MemeMix(
     public const double RoomSeconds = 6;
 
     public string Encode() => FormattableString.Invariant(
-        $"{Meanness}{Swearing}{Jokes}{Sounds}{Pictures}|{Style}|{SoundVolume}{Chaos}{Fame}{CaptionSize}{Laughs}|{Target}|{Turns}|{(CaptionsTop ? 1 : 0)}");
+        $"{Meanness}{Swearing}{Jokes}{Sounds}{Pictures}|{Style}|{SoundVolume}{Chaos}{Fame}{CaptionSize}{Laughs}|{Target}|{Turns}|{(CaptionsTop ? 1 : 0)}{(Bleep ? "|1" : "")}");
 
     /// <summary>
     /// The mix this text stands for; null when its five levels cannot be read. A setting that is missing or not known
@@ -114,6 +116,8 @@ public sealed record MemeMix(
             mix = mix with { Turns = parts[4] };
         if (parts.Length > 5)
             mix = mix with { CaptionsTop = parts[5] == "1" };
+        if (parts.Length > 6)
+            mix = mix with { Bleep = parts[6] == "1" };
         return mix;
 
         static int Clamp(int value, int top) => Math.Min(value, top);

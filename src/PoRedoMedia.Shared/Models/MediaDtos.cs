@@ -45,6 +45,12 @@ public sealed record FrameUploadRequest(List<string> Frames, List<double>? Times
 
 public sealed record FramesResult(int FramesStored, int MomentsFound);
 
-/// <summary>The public address of a shared item.</summary>
-public sealed record ShareLinkDto(string Url);
+/// <summary>The public address of a shared item, with its view count and when it was shared.</summary>
+public sealed record ShareLinkDto(string Url, int Views = 0, DateTimeOffset? SharedAt = null);
+
+/// <summary>Creates one public share link covering multiple Library items.</summary>
+public sealed record ShareBundleRequest(Guid[] MediaIds, string? Title = null);
+
+/// <summary>The public address of a shared bundle of Library items.</summary>
+public sealed record ShareBundleDto(string Url, int Count, int Views = 0);
 

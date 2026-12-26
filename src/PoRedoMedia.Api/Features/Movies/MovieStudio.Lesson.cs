@@ -70,6 +70,32 @@ public sealed partial class MovieStudio
         }
         if (length < MinFilm || length > Conformance.MaxFootage)
             throw new InvalidOperationException($"{name} runs {length:m\\:ss}; films must be 2 seconds to 2 minutes.");
+        if (film.TrimStartSeconds is not null || film.TrimEndSeconds is not null)
+        {
+            var start = Math.Clamp(film.TrimStartSeconds ?? 0, 0, Math.Max(0, length.TotalSeconds - MinFilm.TotalSeconds));
+            var end = Math.Clamp(film.TrimEndSeconds ?? length.TotalSeconds, start + MinFilm.TotalSeconds, length.TotalSeconds);
+            if (start > 0.1 || end < length.TotalSeconds - 0.1)
+            {
+                var trimmedLength = TimeSpan.FromSeconds(end - start);
+                var trimmedPath = await FootageCache.GetOrCreateAsync(
+                    ["trim", Path.GetFileName(path), start.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), end.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)],
+                    ".mp4",
+                    async scratch =>
+                    {
+                        var args = new[]
+                        {
+                            "-ss", start.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
+                            "-i", path,
+                            "-t", trimmedLength.TotalSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
+                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+                            "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-y", scratch,
+                        };
+                        await engine.Runner.RunAsync(args, Path.GetDirectoryName(scratch)!, trimmedLength, null, ct);
+                    });
+                path = trimmedPath;
+                length = trimmedLength;
+            }
+        }
         return new FootageNote(path, film.Note.Trim(), film.OwnSound || length < Conformance.MinFootage, length);
     }
 
@@ -260,6 +286,7 @@ public sealed partial class MovieStudio
                 Title = request.Title?.Trim() is { Length: > 0 } typed ? typed[..Math.Min(typed.Length, 120)] : settled.Title,
                 CrudeRoast = request.CrudeRoast,
                 MemeLevels = (MemeMix.Parse(request.Mix) ?? MemeMix.FromCrude(request.CrudeRoast)).Encode(),
+                RoastContext = string.IsNullOrWhiteSpace(request.RoastContext) ? null : request.RoastContext.Trim(),
             };
             // Parts put in order are shown in that order, whatever order the script was written in.
             if (cut is not null)
@@ -275,6 +302,8 @@ public sealed partial class MovieStudio
             var kit = SeriesKit.Load(KitFolder(show), show);
             var music = SeriesKit.PathOf(KitFolder(show), kit.Music) is { } track ? Import(track, folder, "music-" + Path.GetFileName(track)) : null;
             episode = EpisodeEditor.UseSeriesLook(episode, kit, music);
+            if (request.BurnCaptions)
+                episode = EpisodeEditor.SetBurnCaptions(episode, true);
             ProjectStore.Save(episode, folder);
 
             var open = Opened(folder, episode);

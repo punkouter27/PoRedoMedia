@@ -164,3 +164,48 @@
 .trim-row ::deep .rz-slider {
     flex: 1;
 }
+
+.recipe-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.recipe-cats ::deep .rz-selectbutton {
+    flex-wrap: wrap;
+}
+
+.recipe-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+    gap: 0.4rem;
+}
+
+.recipe-grid ::deep .recipe-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    gap: 0.1rem;
+    padding: 0.45rem 0.6rem;
+    white-space: normal;
+    height: auto;
+}
+
+.recipe-title {
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.recipe-cat {
+    font-size: 0.7rem;
+    opacity: 0.72;
+}
+
+.roast-opt-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+}

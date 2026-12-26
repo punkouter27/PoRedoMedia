@@ -15,11 +15,14 @@
 
 <PageBoundary OnRetry="ReloadAsync">
     <RadzenStack Gap="0.75rem">
-        <LibraryToolbar Search="@_search" Kind="@_kind" Sort="@_sort"
+        <LibraryToolbar Search="@_search" Kind="@_kind" Sort="@_sort" PinnedOnly="@_pinnedOnly" SharedOnly="@_sharedOnly"
+                        CanMakeMovie="@PickedHasVideo"
                         SearchChanged="@(v => SetAsync(search: v))" KindChanged="@(v => SetAsync(kind: v))"
                         SortChanged="@(v => SetAsync(sort: v))"
+                        PinnedOnlyChanged="@(v => _pinnedOnly = v)" SharedOnlyChanged="@(v => _sharedOnly = v)"
                         Add="AddAsync" Picked="_picked.Count" Working="_working" ClearPicked="@(() => _picked = [])"
-                        SelectAll="@(() => _picked = [.. Visible.Select(m => m.Id)])" Pin="PinPickedAsync" Download="DownloadPickedAsync" Delete="DeletePickedAsync" />
+                        SelectAll="@(() => _picked = [.. Visible.Select(m => m.Id)])" Pin="PinPickedAsync" Download="DownloadPickedAsync"
+                        Delete="DeletePickedAsync" ShareBundle="ShareBundleAsync" MakeMovie="MakeMovieFromPicked" />
 
         <LibraryStorage @ref="_storage" Cleared="OnClearedAsync" />
 
@@ -43,6 +46,8 @@
     private string _kind = "All";
     private string _search = "";
     private string _sort = "Newest";
+    private bool _pinnedOnly;
+    private bool _sharedOnly;
     private Guid? _selectedId;
     private bool _working;
     private HashSet<Guid> _picked = [];
@@ -66,7 +71,9 @@
 
     private MediaDto? Selected => Picking ? null : _items?.FirstOrDefault(m => m.Id == _selectedId);
 
-    private List<MediaDto> Visible => [.. Order(Filter(_items ?? [], _kind, _search), _sort)];
+    private bool PickedHasVideo => _items?.Any(m => _picked.Contains(m.Id) && m.Kind == MediaKind.Video) == true;
+
+    private List<MediaDto> Visible => [.. Order(Filter(_items ?? [], _kind, _search).Where(m => (!_pinnedOnly || m.Pinned) && (!_sharedOnly || m.Shared)), _sort)];
 
     protected override async Task OnInitializedAsync()
     {
@@ -224,6 +231,41 @@
         }
 
         _working = false;
+    }
+
+    private void MakeMovieFromPicked()
+    {
+        var ids = (_items ?? []).Where(m => _picked.Contains(m.Id) && m.Kind == MediaKind.Video).Select(m => m.Id).ToList();
+        if (ids.Count > 0)
+            Navigation.NavigateTo($"movie?films={string.Join(',', ids)}");
+    }
+
+    private async Task ShareBundleAsync()
+    {
+        var ids = (_items ?? []).Where(m => _picked.Contains(m.Id)).Select(m => m.Id).ToArray();
+        if (ids.Length == 0)
+            return;
+        _working = true;
+        var (bundle, error) = await Api.ShareBundleAsync(new ShareBundleRequest(ids, $"Shared collection ({ids.Length})"));
+        _working = false;
+        if (bundle is null)
+        {
+            Notifications.Notify(NotificationSeverity.Error, "Could not share collection", error ?? "", 8000);
+            return;
+        }
+        var canShare = await JS.InvokeAsync<bool>("poMedia.canShare");
+        await Dialogs.OpenAsync("Share collection", ds =>
+            @<RadzenStack Gap="0.75rem">
+                <RadzenText class="rz-m-0">Anyone with this link can view all @bundle.Count items.</RadzenText>
+                <RadzenTextBox Value="@bundle.Url" ReadOnly="true" aria-label="Collection share link" class="po-fill" />
+                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" JustifyContent="JustifyContent.End">
+                    @if (canShare)
+                    {
+                        <RadzenButton Text="Share…" Icon="share" Variant="Variant.Outlined" Click="@(() => JS.InvokeAsync<bool>("poMedia.shareLink", "PoRedoMedia collection", "Made with PoRedoMedia", bundle.Url))" />
+                    }
+                    <RadzenButton Text="Copy link" Icon="content_copy" Click="@(() => JS.InvokeAsync<bool>("poMedia.copyText", bundle.Url))" />
+                </RadzenStack>
+            </RadzenStack>, new DialogOptions { Width = "min(30rem, calc(100vw - 1rem))" });
     }
 
     /// <summary>One item downloads as itself; several come as one ZIP.</summary>

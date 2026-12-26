@@ -22,7 +22,7 @@ public sealed class VideoStep(
     BlobStorageService blobs, IMediaRepository media, StorageClients storage, ISoundAssetRepository sounds,
     ISemanticMatchingService matching, IConfiguration configuration,
     IHostEnvironment environment, ILogger<VideoStep> logger,
-    IDirectorService? director = null, IVideoRoast? roast = null, IAiVisionService? vision = null, IClipVision? clipVision = null) : IRunStep
+    IDirectorService? director = null, IVideoRoast? roast = null, IAiVisionService? vision = null, IClipVision? clipVision = null, TopicalPulseService? topical = null) : IRunStep
 {
     /// <summary>Most frames sampled here from a video that arrived without any.</summary>
     private const int MaxSampledFrames = 40;
@@ -80,11 +80,17 @@ public sealed class VideoStep(
         if (labels.Length > 0)
             await context.ReportAsync($"Found {labels.Length} moment(s): {string.Join(" · ", labels.Take(6).Select(l => l.Label))}");
 
+        var topicalBrief = topical is null ? null : await topical.GetBriefAsync(ct);
+        var userContext = context.Option(RunOptions.VideoRoastContext);
+        var callbacks = (context.Option(RunOptions.VideoRoastCallbacks) ?? "")
+            .Split(" || ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var bleep = mix.Bleep || context.Option(RunOptions.VideoBleep) == "1";
+
         var cues = new List<RenderVisualEntry>();
         string? title = null;
         if (memeify)
         {
-            (cues, title) = await DirectAsync(context, labels, transcript, sourceAudio, duration, persona, mix, ct);
+            (cues, title) = await DirectAsync(context, labels, transcript, sourceAudio, duration, persona, mix, topicalBrief, userContext, ct);
             var directed = cues.Count;
             cues = MemeAmounts.Apply(cues, mix);
             cues = MemeAmounts.Calm(cues, mix.Chaos);
@@ -93,10 +99,12 @@ public sealed class VideoStep(
         }
 
         var narrated = context.Option(RunOptions.VideoRoastNarrated) == "1";
-        var track = context.Has(MediaFunction.VideoRoast) ? await RoastAsync(context, labels, transcript, duration, narrated, ct) : null;
+        var track = context.Has(MediaFunction.VideoRoast) ? await RoastAsync(context, labels, transcript, duration, narrated, topicalBrief, userContext, callbacks, ct) : null;
         if (track is not null)
         {
-            cues.AddRange(track.Lines.Select(l => new RenderVisualEntry(l.TimestampMs, l.BlobPath, null, null, null, Voice: true, DurationMs: l.DurationMs)));
+            cues.AddRange(track.Lines.Select(l => new RenderVisualEntry(
+                l.TimestampMs, l.BlobPath, null, null, null, Voice: true, DurationMs: l.DurationMs,
+                BleepWindows: bleep ? BuildBleepWindows(l.Text, l.DurationMs) : null)));
 
             // Meme sounds and jokes take turns on one speaker (see TurnTaking).
             // Over a narrator, a joke is said only in a pause that holds all of it, or left out.
@@ -150,7 +158,7 @@ public sealed class VideoStep(
             Title = $"{title ?? string.Join(" + ", context.Run.Functions.Select(FunctionStack.Label))} · {Path.GetFileNameWithoutExtension(source.Title)}",
             ContentType = "video/mp4",
             Extension = ".mp4",
-            Text = track is null ? null : string.Join('\n', track.Lines.Select(l => l.Text)),
+            Text = track is null ? null : string.Join('\n', track.Lines.Select(l => bleep ? RoastService.CensorTextForDisplay(l.Text) : l.Text)),
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
@@ -161,13 +169,16 @@ public sealed class VideoStep(
             OutputBlobPath: output.SourcePath,
             // The loud personas deep-fry the whole picture; that is a Meme-ify look, not a caption or roast one. Chaos
             // overrides it: None and Light never deep-fry, Deep-fried always does.
-            AggressiveVisuals: memeify && (mix.Chaos == MemeMix.Max || (mix.Chaos >= 2 && DirectorPrompt.Persona(persona) is "brainrot" or "mlg")),
+            AggressiveVisuals: memeify && (mix.Chaos == MemeMix.Max || (mix.Chaos >= 2 && DirectorPrompt.Persona(persona) is "brainrot" or "mlg") || (mix.Chaos >= 3 && DirectorPrompt.Persona(persona) == "roastbattle")),
             Cues: cues,
             AspectRatio: context.Option(RunOptions.VideoAspect),
             TrimStartSeconds: trimStart,
             TrimSeconds: keep,
             SoundsUnderDb: (context.Option(RunOptions.VideoVoiceFirst) == "1" ? VoiceFirstSoundsUnderDb : 0) - MemeMix.VolumeDb[mix.SoundVolume],
-            CaptionFontSize: MemeMix.CaptionFontSizes[mix.CaptionSize]), ct);
+            CaptionFontSize: MemeMix.CaptionFontSizes[mix.CaptionSize],
+            DramaticSilence: mix.Meanness >= 3,
+            BassBoost: mix.Chaos >= 3,
+            Bleep: bleep), ct);
 
         // The roast is stored with the source and replaced by the next one; the result keeps its own copy.
         if (track is not null)
@@ -337,7 +348,7 @@ public sealed class VideoStep(
     /// </summary>
     private async Task<(List<RenderVisualEntry> Cues, string? Title)> DirectAsync(
         RunContext context, SceneLabel[] labels, IReadOnlyList<TranscriptSegmentDto> transcript, SourceAudio sourceAudio,
-        double duration, string? persona, MemeMix mix, CancellationToken ct)
+        double duration, string? persona, MemeMix mix, string? topicalBrief, string? userContext, CancellationToken ct)
     {
         var library = (await sounds.LoadAllAsync(ct)).VisibleTo(context.Run.Owner);
         if (library.Count == 0)
@@ -361,7 +372,7 @@ public sealed class VideoStep(
         {
             var directed = await director!.DirectAsync(
                 plan.ApprovedLabels, plan.DirectorMenu, context.Source.Id, labels.Length > 0 || transcript.Count > 0,
-                new DirectorContext(persona, transcript, ChildIsIt: context.Option(RunOptions.VideoChildIsIt) == "1", Pictures: mix.Pictures, Chaos: mix.Chaos, Fame: mix.Fame), ct);
+                new DirectorContext(persona, transcript, ChildIsIt: context.Option(RunOptions.VideoChildIsIt) == "1", Pictures: mix.Pictures, Chaos: mix.Chaos, Fame: mix.Fame, TopicalBrief: topicalBrief, UserContext: userContext), ct);
             (entries, title) = (directed.Entries, directed.Title);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -421,8 +432,20 @@ public sealed class VideoStep(
         return cues;
     }
 
+    private static string? BuildBleepWindows(string text, int durationMs)
+    {
+        if (durationMs <= 0)
+            return null;
+        var spans = RoastService.ProfanitySpans(text);
+        if (spans.Count == 0)
+            return null;
+        var seconds = durationMs / 1000.0;
+        return string.Join(',', spans.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.StartFraction * seconds:0.###}-{Math.Max(s.StartFraction * seconds + 0.12, s.EndFraction * seconds):0.###}")));
+    }
+
     private async Task<RoastTrack?> RoastAsync(
-        RunContext context, SceneLabel[] labels, IReadOnlyList<TranscriptSegmentDto> transcript, double duration, bool narrated, CancellationToken ct)
+        RunContext context, SceneLabel[] labels, IReadOnlyList<TranscriptSegmentDto> transcript, double duration, bool narrated,
+        string? topicalBrief, string? userContext, IReadOnlyList<string> callbacks, CancellationToken ct)
     {
         var voices = MediaRoast.Voices(configuration, environment);
         var voice = voices.FirstOrDefault(v => string.Equals(v, context.Option(RunOptions.VideoRoastVoice), StringComparison.OrdinalIgnoreCase)) ?? voices[0];
@@ -430,7 +453,7 @@ public sealed class VideoStep(
         try
         {
             await context.ReportAsync("Writing the roast");
-            var track = await roast!.GenerateAsync(context.Source.Id, voice, labels, transcript, duration, narrated, ct, MixOf(context), childIsIt);
+            var track = await roast!.GenerateAsync(context.Source.Id, voice, labels, transcript, duration, narrated, ct, MixOf(context), childIsIt, topicalBrief, userContext, callbacks);
             if (track is null)
                 context.AddNote("Nothing in this video gave the roast anything to work with, so it was left out.");
             foreach (var line in track?.Lines ?? [])

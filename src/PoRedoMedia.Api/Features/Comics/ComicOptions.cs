@@ -81,6 +81,10 @@ public sealed record ComicOptions(MemeMix Mix, NarratorChoice Narrator, bool Hec
         "lynch" => "Play it like a David Lynch film: dreamlike and unsettling, deadpan small-town Americana with something wrong "
             + "underneath. People say non-sequiturs with total sincerity, fixate on odd details (coffee, pie, a humming light), "
             + "speak in cryptic riddles and long ominous pauses, and the dread itself becomes the joke. Still roast what was said.",
+        "roastbattle" => "Play it like a ruthless Comedy Central roast battle: fast, crass, zero-mercy burns on choices, ego, and delusion.",
+        "tabloid" => "Play it like deadpan Onion / cable-news satire: absurd breaking-news framing, mocking fake outrage and corporate PR spin.",
+        "podbro" => "Play it like an unhinged alpha-podcast / crypto-bro / conspiracy rant treating mundane messages like world-changing secrets.",
+        "commentsection" => "Play it like a brutal Reddit / TikTok top-comment thread dissecting every excuse, typo, and coping mechanism.",
         _ => "",
     };
 

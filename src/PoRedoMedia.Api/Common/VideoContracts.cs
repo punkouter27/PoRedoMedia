@@ -74,7 +74,12 @@ public sealed record DirectedScript(ScriptEntry[] Entries, string? Title = null)
 /// <param name="Pictures">The <see cref="MemeMix.Pictures"/> level: above the usual 2, the director is asked for more captions and stickers.</param>
 /// <param name="Chaos">The <see cref="MemeMix.Chaos"/> level: how often the director reaches for a visual effect.</param>
 /// <param name="Fame">The <see cref="MemeMix.Fame"/> level: how much famous sounds are preferred (3 is the brief's usual).</param>
-public sealed record DirectorContext(string? MemePersona, IReadOnlyList<TranscriptSegmentDto> Transcript, bool ChildIsIt = false, int Pictures = 2, int Chaos = 2, int Fame = 3)
+/// <param name="TopicalBrief">Current date and trending headlines for timely references.</param>
+/// <param name="UserContext">Optional inside jokes, names, or roast angles provided by the user.</param>
+public sealed record DirectorContext(
+    string? MemePersona, IReadOnlyList<TranscriptSegmentDto> Transcript, bool ChildIsIt = false,
+    int Pictures = 2, int Chaos = 2, int Fame = 3,
+    string? TopicalBrief = null, string? UserContext = null)
 {
     public static readonly DirectorContext Empty = new(null, []);
 }
@@ -140,7 +145,11 @@ public interface IVideoRoast
     /// <param name="narrated">What is said in the clip is a narrator's voice-over: the roast plays off it, as a heckler would.</param>
     /// <param name="mix">How mean and sweary the jokes are, and how many; null is the crude roast.</param>
     /// <param name="childIsIt">True when a little child on screen should be called "it" or "the little one".</param>
+    /// <param name="topicalBrief">Optional current date and headlines for timely humor.</param>
+    /// <param name="userContext">Optional user-supplied inside jokes, targets, or topical angles.</param>
+    /// <param name="callbacks">Optional punchlines from earlier movie clips to weave in as running gags.</param>
     Task<RoastTrack?> GenerateAsync(
         MediaId mediaId, string voice, IReadOnlyList<SceneLabel> labels, IReadOnlyList<TranscriptSegmentDto> transcript,
-        double durationSeconds, bool narrated, CancellationToken ct, MemeMix? mix = null, bool childIsIt = false);
+        double durationSeconds, bool narrated, CancellationToken ct, MemeMix? mix = null, bool childIsIt = false,
+        string? topicalBrief = null, string? userContext = null, IReadOnlyList<string>? callbacks = null);
 }
