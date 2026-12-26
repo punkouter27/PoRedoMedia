@@ -90,7 +90,7 @@ public sealed partial class MovieStudio
         var upright = films.Count(f => f.Facts.Portrait) * 5 >= films.Count * 3;
         var bookends = SeriesKit.Load(KitFolder(show), show).ChannelName.Trim().Length > 0;
         var shortSeconds = bookends ? ShortSeconds : ShortSecondsNoBookends;
-        var format = request.Format ?? (request.Auto ? MovieLessonRequest.AutoFormat : MovieLessonRequest.FullFormat);
+        var format = request.Format ?? MovieLessonRequest.FullFormat;
         var isShort = format == MovieLessonRequest.ShortFormat
             || (format == MovieLessonRequest.AutoFormat && upright && candidates.Sum(c => c.Part.Length) <= shortSeconds * 1.5);
         var kept = SmartCut.Fit(candidates, c => c.Part.Length, c => c.Part.Score, isShort ? shortSeconds : Durations.MaxMovie.TotalSeconds - 20, MostFilms);

@@ -244,15 +244,21 @@ window.poMedia = {
     async startCamera(video, withAudio = false) {
         try {
             video.muted = true;
-            if (withAudio) {
+            const facing = withAudio ? 'user' : 'environment';
+            const preferred = {
+                video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } },
+                audio: withAudio,
+            };
+            try {
+                video.srcObject = await navigator.mediaDevices.getUserMedia(preferred);
+            } catch {
                 try {
-                    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
+                    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: withAudio });
                 } catch {
+                    if (!withAudio) throw;
                     // Fall back to video-only when no mic is present or microphone access is denied.
                     video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
                 }
-            } else {
-                video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
             }
             await video.play();
             return true;
@@ -261,12 +267,105 @@ window.poMedia = {
         }
     },
 
+    // Finds dropped-MJPEG horizontal flat-grey bands (RGB ~128,128,128) in an RGBA pixel buffer.
+    // Returns merged [top, bottom] row pairs expanded by +-2px to cover JPEG/chroma ringing.
+    findGlitchBands(data, w, h) {
+        if (!data || w < 32 || h < 8) return [];
+        const samples = 24;
+        const xs = [];
+        const xStart = Math.floor(w * 0.06);
+        const xSpan = Math.max(1, Math.floor(w * 0.88));
+        for (let k = 0; k < samples; k++) {
+            xs.push(Math.min(w - 1, xStart + Math.floor((k * xSpan) / (samples - 1))));
+        }
+
+        const isGlitchRow = new Uint8Array(h);
+        for (let y = 0; y < h; y++) {
+            const rowOff = y * w * 4;
+            let grey = 0;
+            let diffSum = 0;
+            let prevR = 0;
+            for (let k = 0; k < samples; k++) {
+                const p = rowOff + xs[k] * 4;
+                const r = data[p];
+                const g = data[p + 1];
+                const b = data[p + 2];
+                if (r >= 108 && r <= 148 && Math.abs(r - g) <= 12 && Math.abs(g - b) <= 12) grey++;
+                if (k > 0) diffSum += Math.abs(r - prevR);
+                prevR = r;
+            }
+            const avgDiff = diffSum / (samples - 1);
+            if (grey >= samples - 1 && avgDiff < 5.0) isGlitchRow[y] = 1;
+        }
+
+        const maxBand = Math.max(48, Math.round(h * 0.14));
+        const raw = [];
+        let y = 0;
+        while (y < h) {
+            if (!isGlitchRow[y]) { y++; continue; }
+            const top = y;
+            while (y < h && isGlitchRow[y]) y++;
+            const bottom = y - 1;
+            const bandH = bottom - top + 1;
+            if (bandH >= 2 && bandH <= maxBand) {
+                raw.push([Math.max(0, top - 2), Math.min(h - 1, bottom + 2)]);
+            }
+        }
+
+        if (raw.length <= 1) return raw;
+        const merged = [raw[0]];
+        for (let i = 1; i < raw.length; i++) {
+            const last = merged[merged.length - 1];
+            if (raw[i][0] <= last[1] + 1) last[1] = Math.max(last[1], raw[i][1]);
+            else merged.push(raw[i]);
+        }
+        return merged;
+    },
+
+    // Replaces detected horizontal grey glitch bands using the previous clean canvas when available,
+    // otherwise linearly interpolates vertically between the neighboring clean rows.
+    repairCanvasGlitch(ctx, prevCanvas, w, h) {
+        const img = ctx.getImageData(0, 0, w, h);
+        const bands = window.poMedia.findGlitchBands(img.data, w, h);
+        if (bands.length === 0) return false;
+
+        if (prevCanvas) {
+            for (const [top, bottom] of bands) {
+                const bh = bottom - top + 1;
+                ctx.drawImage(prevCanvas, 0, top, w, bh, 0, top, w, bh);
+            }
+            return true;
+        }
+
+        const data = img.data;
+        const stride = w * 4;
+        for (const [top, bottom] of bands) {
+            const srcTop = top > 0 ? top - 1 : Math.min(h - 1, bottom + 1);
+            const srcBot = bottom < h - 1 ? bottom + 1 : Math.max(0, top - 1);
+            const topOff = srcTop * stride;
+            const botOff = srcBot * stride;
+            const span = (bottom - top) + 2;
+            for (let y = top; y <= bottom; y++) {
+                const t = top > 0 && bottom < h - 1 ? (y - top + 1) / span : (top === 0 ? 1 : 0);
+                const rowOff = y * stride;
+                for (let x = 0; x < stride; x += 4) {
+                    data[rowOff + x] = Math.round(data[topOff + x] * (1 - t) + data[botOff + x] * t);
+                    data[rowOff + x + 1] = Math.round(data[topOff + x + 1] * (1 - t) + data[botOff + x + 1] * t);
+                    data[rowOff + x + 2] = Math.round(data[topOff + x + 2] * (1 - t) + data[botOff + x + 2] * t);
+                    data[rowOff + x + 3] = 255;
+                }
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+        return true;
+    },
+
     stopCamera(video) {
         if (!video) return;
         const rec = video._poRecorder;
         if (rec) {
             rec.cancelled = true;
-            clearTimeout(rec.timer);
+            rec.cleanup();
             delete video._poRecorder;
             if (rec.recorder.state !== 'inactive') {
                 try { rec.recorder.stop(); } catch { }
@@ -278,18 +377,93 @@ window.poMedia = {
 
     startRecording(video, input, maxSeconds = 120) {
         if (!video || !video.srcObject || !window.MediaRecorder) return false;
-        const preferred = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+        const w = Math.max(2, (video.videoWidth || 640) & ~1);
+        const h = Math.max(2, (video.videoHeight || 480) & ~1);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+        const prevCanvas = document.createElement('canvas');
+        prevCanvas.width = w;
+        prevCanvas.height = h;
+        const prevCtx = prevCanvas.getContext('2d');
+        let hasPrev = false;
+
+        if (video.readyState >= 2) {
+            ctx.drawImage(video, 0, 0, w, h);
+            if (!window.poMedia.repairCanvasGlitch(ctx, null, w, h)) {
+                prevCtx.drawImage(canvas, 0, 0);
+                hasPrev = true;
+            }
+        }
+
+        const canvasStream = canvas.captureStream(30);
+        const tracks = [...canvasStream.getVideoTracks(), ...video.srcObject.getAudioTracks()];
+        const recordStream = new MediaStream(tracks);
+
+        const preferred = [
+            'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+            'video/mp4',
+            'video/webm;codecs=h264,opus',
+            'video/webm;codecs=vp8,opus',
+            'video/webm',
+        ];
         const mimeType = preferred.find((t) => MediaRecorder.isTypeSupported(t));
-        const recorder = new MediaRecorder(video.srcObject, mimeType ? { mimeType } : undefined);
+        let recorder;
+        try {
+            recorder = new MediaRecorder(recordStream, mimeType ? { mimeType, videoBitsPerSecond: 4_000_000 } : { videoBitsPerSecond: 4_000_000 });
+        } catch {
+            try {
+                recorder = new MediaRecorder(recordStream, mimeType ? { mimeType } : undefined);
+            } catch {
+                canvasStream.getTracks().forEach((t) => t.stop());
+                return false;
+            }
+        }
+
         const chunks = [];
-        const state = { recorder, cancelled: false, timer: null };
+        let stopped = false;
+        let frameHandle = null;
+        const useVfc = typeof video.requestVideoFrameCallback === 'function';
+
+        const pump = () => {
+            if (stopped) return;
+            if (video.readyState >= 2) {
+                ctx.drawImage(video, 0, 0, w, h);
+                const glitched = window.poMedia.repairCanvasGlitch(ctx, hasPrev ? prevCanvas : null, w, h);
+                if (!glitched) {
+                    prevCtx.drawImage(canvas, 0, 0);
+                    hasPrev = true;
+                }
+            }
+            frameHandle = useVfc ? video.requestVideoFrameCallback(pump) : requestAnimationFrame(pump);
+        };
+
+        const state = {
+            recorder,
+            cancelled: false,
+            timer: null,
+            cleanup() {
+                if (stopped) return;
+                stopped = true;
+                clearTimeout(state.timer);
+                if (frameHandle !== null) {
+                    if (useVfc && typeof video.cancelVideoFrameCallback === 'function') video.cancelVideoFrameCallback(frameHandle);
+                    else cancelAnimationFrame(frameHandle);
+                    frameHandle = null;
+                }
+                canvasStream.getTracks().forEach((t) => t.stop());
+            },
+        };
         video._poRecorder = state;
 
         recorder.ondataavailable = (e) => {
             if (e.data && e.data.size > 0) chunks.push(e.data);
         };
         recorder.onstop = () => {
-            clearTimeout(state.timer);
+            state.cleanup();
             if (video._poRecorder === state) delete video._poRecorder;
             const cancelled = state.cancelled;
             window.poMedia.stopCamera(video);
@@ -301,8 +475,9 @@ window.poMedia = {
             }
         };
 
+        frameHandle = useVfc ? video.requestVideoFrameCallback(pump) : requestAnimationFrame(pump);
         state.timer = setTimeout(() => window.poMedia.stopRecording(video, false), Math.max(1, maxSeconds) * 1000);
-        recorder.start(250);
+        recorder.start(1000);
         return true;
     },
 
@@ -315,22 +490,40 @@ window.poMedia = {
                 state.recorder.stop();
                 return;
             }
+            state.cleanup();
         }
         window.poMedia.stopCamera(video);
     },
 
     // Takes the current camera frame as a JPEG file and hands it to the picker's input.
+    // Retries briefly if a dropped USB-webcam grey bar is present; repairs on the last try.
     takePhoto(video, input) {
         const canvas = document.createElement('canvas');
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        canvas.getContext('2d').drawImage(video, 0, 0);
-        return new Promise((resolve) => canvas.toBlob((blob) => {
-            window.poMedia.stopCamera(video);
-            if (!blob) { resolve(false); return; }
-            window.poMedia.setFile(input, new File([blob], `camera-${Date.now()}.jpg`, { type: 'image/jpeg' }));
-            resolve(true);
-        }, 'image/jpeg', 0.92));
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const maxAttempts = 6;
+
+        return new Promise((resolve) => {
+            const capture = (attempt) => {
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const hasGlitch = window.poMedia.findGlitchBands(img.data, canvas.width, canvas.height).length > 0;
+                if (hasGlitch && attempt < maxAttempts) {
+                    requestAnimationFrame(() => capture(attempt + 1));
+                    return;
+                }
+                if (hasGlitch) window.poMedia.repairCanvasGlitch(ctx, null, canvas.width, canvas.height);
+
+                canvas.toBlob((blob) => {
+                    window.poMedia.stopCamera(video);
+                    if (!blob) { resolve(false); return; }
+                    window.poMedia.setFile(input, new File([blob], `camera-${Date.now()}.jpg`, { type: 'image/jpeg' }));
+                    resolve(true);
+                }, 'image/jpeg', 0.92);
+            };
+            capture(1);
+        });
     },
 
     download(url) {

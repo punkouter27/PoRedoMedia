@@ -214,6 +214,7 @@ public sealed class SmartCutTests
             var limits = new MovieLimits(MaxFilms: 5, MaxTopicLength: 100);
             var request = new MovieLessonRequest("General", "", "", "", 1, [new MovieFilmDto(Guid.NewGuid(), "", false)]);
             Assert.True(rules.Validate(request with { Auto = true, Cut = "best", Format = "short" }, limits).IsValid);
+            Assert.True(rules.Validate(request with { Auto = true, Cut = MovieLessonRequest.WholeFilms, Format = MovieLessonRequest.FullFormat }, limits).IsValid);
             Assert.True(rules.Validate(request, limits).IsValid);
             Assert.Equal(nameof(MovieLessonRequest.Cut), Assert.Single(rules.Validate(request with { Cut = "most" }, limits).Errors).PropertyName);
             Assert.Equal(nameof(MovieLessonRequest.Format), Assert.Single(rules.Validate(request with { Format = "square" }, limits).Errors).PropertyName);

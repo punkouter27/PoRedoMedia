@@ -32,6 +32,14 @@ public sealed class MediaApi(HttpClient http)
             : (null, await ReasonAsync(response));
     }
 
+    public async Task<(MediaDto? Media, string? Error)> RepairAsync(Guid id)
+    {
+        using var response = await http.PostAsync($"api/media/{id}/repair", null);
+        return response.IsSuccessStatusCode
+            ? (await response.Content.ReadFromJsonAsync(WireJson.Default.MediaDto), null)
+            : (null, await ReasonAsync(response));
+    }
+
     public async Task<(MediaDto? Media, string? Error)> UpdateAsync(Guid id, string? title, bool? pinned)
     {
         using var response = await http.PutAsJsonAsync($"api/media/{id}", new MediaUpdateRequest(title, pinned), WireJson.Default.MediaUpdateRequest);

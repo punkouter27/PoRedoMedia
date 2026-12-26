@@ -128,6 +128,8 @@
             var items = new List<ContextMenuItem>();
             if (Media.Kind == MediaKind.Image)
                 items.Add(new() { Text = "Copy the picture", Value = "copy", Icon = "content_copy" });
+            if (Media.Kind is MediaKind.Image or MediaKind.Video)
+                items.Add(new() { Text = "Fix glitch lines", Value = "repair", Icon = "auto_fix_high", Disabled = _busy });
             if (Media.Kind == MediaKind.Video)
             {
                 items.Add(new() { Text = "Download a GIF (uses one run the first time)", Value = "gif", Icon = "gif_box", Disabled = _busy });
@@ -148,6 +150,9 @@
         {
             case "copy":
                 await CopyImageAsync();
+                break;
+            case "repair":
+                await RepairAsync();
                 break;
             case "gif":
                 await GifAsync();
@@ -219,6 +224,25 @@
             Notifications.Notify(NotificationSeverity.Success, "Copied", "The picture is on the clipboard.");
         else
             Notifications.Notify(NotificationSeverity.Error, "Could not copy", "This browser did not allow a picture on the clipboard.", 8000);
+    }
+
+    private async Task RepairAsync()
+    {
+        if (_busy)
+            return;
+
+        Notifications.Notify(NotificationSeverity.Info, "Checking for glitch lines", "Scanning and repairing horizontal grey bars.", 5000);
+        _busy = true;
+        var (updated, error) = await Api.RepairAsync(Media.Id);
+        _busy = false;
+        if (updated is null)
+        {
+            Notifications.Notify(NotificationSeverity.Error, "Could not repair", error ?? "", 8000);
+            return;
+        }
+
+        Notifications.Notify(NotificationSeverity.Success, "Repair complete", "Horizontal grey glitch lines were repaired when found.");
+        await Changed.InvokeAsync(updated);
     }
 
     private async Task GifAsync()

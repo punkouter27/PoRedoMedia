@@ -428,10 +428,14 @@
     {
         var n = Store.FilmList.Count;
         var config = Store.Config!;
+        var best = Store.Cut == MovieLessonRequest.BestParts;
         // Best parts can make more clips than there are films: each is meme-ified, so the price is a range.
         var most = Math.Min(config.MaxFilms, Math.Max(n, n * 3));
-        var memes = !config.Memes ? "" : $" Each kept moment goes through Meme-ify, about {MovieDialogs.Money(config.MemePrice)} each: {MovieDialogs.Money(n * config.MemePrice)} to {MovieDialogs.Money(most * config.MemePrice)} for {(n == 1 ? "this film" : $"these {n} films")}.";
-        var plan = $"Watches and listens to your {(n == 1 ? "film" : $"{n} films")}, decides what kind of video they make, keeps the best parts and puts them in order, chooses the narrator, roast and music, narrates the quiet parts and lets people who talk be heard, cuts on the beat, and looks the clips over before the final render.{memes} Episode #{Store.Number}. You can stop it at any point."
+        var memes = !config.Memes ? "" : best
+            ? $" Each kept moment goes through Meme-ify, about {MovieDialogs.Money(config.MemePrice)} each: {MovieDialogs.Money(n * config.MemePrice)} to {MovieDialogs.Money(most * config.MemePrice)} for {(n == 1 ? "this film" : $"these {n} films")}."
+            : $" Each film goes through Meme-ify, about {MovieDialogs.Money(n * config.MemePrice)}.";
+        var cutDesc = best ? "keeps the best parts" : n == 1 ? "keeps your whole film" : "keeps your whole films";
+        var plan = $"Watches and listens to your {(n == 1 ? "film" : $"{n} films")}, decides what kind of video they make, {cutDesc} and puts them in order, chooses the narrator, roast and music, narrates the quiet parts and lets people who talk be heard, cuts on the beat, and looks the clips over before the final render.{memes} Episode #{Store.Number}. You can stop it at any point."
             + await MovieDialogs.RunsLeftAsync(Runs);
         if (await MovieDialogs.ConfirmSpendAsync(Dialogs, Store, "Make movie?", plan, "Make it", config.Memes ? n * config.MemePrice : 0))
             await Store.StartMovieAsync(Store.JustMakeRequest());

@@ -15,6 +15,7 @@ public static class MediaEndpoints
         var group = app.MapGroup("/api/media").RequireAntiforgeryValidation();
         group.MapPost("/sas", StartUploadAsync).RequireRateLimiting(UploadRateLimit.Policy);
         group.MapPost("/{id}/confirm", ConfirmUploadAsync);
+        group.MapPost("/{id}/repair", RepairAsync);
         group.MapGet("/", ListAsync);
         group.MapGet("/storage", StorageAsync);
         group.MapDelete("/", DeleteAllAsync);
@@ -62,7 +63,8 @@ public static class MediaEndpoints
     /// </summary>
     private static async Task<Results<Ok<MediaDto>, NotFound, ProblemHttpResult>> ConfirmUploadAsync(
         MediaId id, ClaimsPrincipal user, IMediaRepository media, StorageClients storage, BlobStorageService blobs,
-        FFmpegProcess ffmpeg, Thumbnails thumbnails, ISourceAudioAnalysis audio, IShareLinks links, StorageUsage usage, CancellationToken ct)
+        FFmpegProcess ffmpeg, Thumbnails thumbnails, ISourceAudioAnalysis audio, IShareLinks links, StorageUsage usage,
+        ILoggerFactory loggerFactory, CancellationToken ct)
     {
         var item = await media.GetAsync(UserId.From(user), id, ct);
         if (item is null || item.Status != MediaStatus.Uploading)
@@ -91,10 +93,24 @@ public static class MediaEndpoints
         {
             // The header alone gives the size, so a small file that unpacks to gigabytes of
             // pixels is refused before anything decodes it.
-            if (ImageBytes.Identify(await blobs.ReadAllBytesAsync(uploadPath, ct)) is not { } dimensions)
+            var bytes = await blobs.ReadAllBytesAsync(uploadPath, ct);
+            if (ImageBytes.Identify(bytes) is not { } dimensions)
+            {
                 problem = "That file is not a readable image.";
+            }
             else if ((long)dimensions.Width * dimensions.Height > UploadValidation.MaxImagePixels)
+            {
                 problem = "Images can be up to 40 megapixels.";
+            }
+            else if (!string.Equals(item.ContentType, "image/gif", StringComparison.OrdinalIgnoreCase))
+            {
+                var (repairedBytes, repaired) = WebcamRepair.RepairImage(bytes, item.ContentType);
+                if (repaired)
+                {
+                    await blobs.UploadAsync(uploadPath, repairedBytes, item.ContentType, ct);
+                    size = repairedBytes.LongLength;
+                }
+            }
         }
         else
         {
@@ -117,10 +133,45 @@ public static class MediaEndpoints
         // The checked bytes are copied inside storage to the path everything else reads, with the
         // content type this app chose rather than the one the browser sent. The upload link can
         // still write for a few minutes, but only to a blob nothing reads any more.
-        var source = storage.Blob(item.SourcePath);
-        await (await source.StartCopyFromUriAsync(blob.Uri, cancellationToken: ct)).WaitForCompletionAsync(ct);
-        await source.SetHttpHeadersAsync(new Azure.Storage.Blobs.Models.BlobHttpHeaders { ContentType = item.ContentType }, cancellationToken: ct);
-        await blob.DeleteIfExistsAsync(cancellationToken: ct);
+        var copiedToSource = false;
+        if (item.Kind == MediaKind.Video)
+        {
+            var inputFile = Path.Combine(Path.GetTempPath(), $"poredomedia-confirm-in-{item.Id}{item.Extension}");
+            var outputFile = Path.Combine(Path.GetTempPath(), $"poredomedia-confirm-out-{item.Id}.mp4");
+            try
+            {
+                await blobs.DownloadToFileAsync(uploadPath, inputFile, ct);
+                var (repaired, _) = await WebcamRepair.RepairVideoAsync(ffmpeg, inputFile, outputFile, ct);
+                if (repaired && File.Exists(outputFile))
+                {
+                    item = item with { Extension = ".mp4", ContentType = "video/mp4" };
+                    await blobs.UploadFileAsync(item.SourcePath, outputFile, item.ContentType, ct);
+                    await blob.DeleteIfExistsAsync(cancellationToken: ct);
+                    size = new FileInfo(outputFile).Length;
+                    var fixedDuration = await ffmpeg.DurationSecondsAsync(outputFile, ct);
+                    if (fixedDuration > 0)
+                        duration = fixedDuration;
+                    copiedToSource = true;
+                }
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                loggerFactory.CreateLogger("WebcamRepair").LogWarning(ex, "Auto webcam repair failed for {MediaId}; keeping original upload.", item.Id);
+            }
+            finally
+            {
+                try { File.Delete(inputFile); } catch (IOException) { }
+                try { File.Delete(outputFile); } catch (IOException) { }
+            }
+        }
+
+        if (!copiedToSource)
+        {
+            var source = storage.Blob(item.SourcePath);
+            await (await source.StartCopyFromUriAsync(blob.Uri, cancellationToken: ct)).WaitForCompletionAsync(ct);
+            await source.SetHttpHeadersAsync(new Azure.Storage.Blobs.Models.BlobHttpHeaders { ContentType = item.ContentType }, cancellationToken: ct);
+            await blob.DeleteIfExistsAsync(cancellationToken: ct);
+        }
 
         item = item with { Status = MediaStatus.Ready, SizeBytes = size, DurationSeconds = duration };
         await thumbnails.CreateAsync(item, ct);
@@ -145,7 +196,7 @@ public static class MediaEndpoints
         try
         {
             var link = storage.CreateReadLink(uploadPath, TimeSpan.FromMinutes(10));
-            if (await ffmpeg.RunAsync($"-v error -i \"{link}\" -c copy -y \"{file}\"", item.Id, ct) != 0 || !File.Exists(file))
+            if (await ffmpeg.RunAsync($"-v error -fflags +genpts+discardcorrupt -err_detect ignore_err -i \"{link}\" -c copy -y \"{file}\"", item.Id, ct) != 0 || !File.Exists(file))
                 return (0, size);
 
             var duration = await ffmpeg.DurationSecondsAsync(file, ct);
@@ -158,6 +209,68 @@ public static class MediaEndpoints
         finally
         {
             try { File.Delete(file); } catch (IOException) { }
+        }
+    }
+
+    private static async Task<Results<Ok<MediaDto>, NotFound, ProblemHttpResult>> RepairAsync(
+        MediaId id, ClaimsPrincipal user, IMediaRepository media, StorageClients storage, BlobStorageService blobs,
+        FFmpegProcess ffmpeg, Thumbnails thumbnails, CancellationToken ct)
+    {
+        var item = await media.GetAsync(UserId.From(user), id, ct);
+        if (item is null || item.Status != MediaStatus.Ready)
+            return TypedResults.NotFound();
+
+        if (item.Kind == MediaKind.Audio)
+            return Refused("Only images and videos can be repaired for glitch lines.");
+
+        if (item.Kind == MediaKind.Image)
+        {
+            if (string.Equals(item.ContentType, "image/gif", StringComparison.OrdinalIgnoreCase))
+                return TypedResults.Ok(item.ToDto());
+
+            var bytes = await blobs.ReadAllBytesAsync(item.SourcePath, ct);
+            var (repairedBytes, repaired) = WebcamRepair.RepairImage(bytes, item.ContentType);
+            if (!repaired)
+                return TypedResults.Ok(item.ToDto());
+
+            await blobs.UploadAsync(item.SourcePath, repairedBytes, item.ContentType, ct);
+            item = item with { SizeBytes = repairedBytes.LongLength };
+            await thumbnails.CreateAsync(item, ct);
+            await media.SaveAsync(item, ct);
+            return TypedResults.Ok(item.ToDto());
+        }
+
+        var inputFile = Path.Combine(Path.GetTempPath(), $"poredomedia-repair-in-{item.Id}{item.Extension}");
+        var outputFile = Path.Combine(Path.GetTempPath(), $"poredomedia-repair-out-{item.Id}.mp4");
+        try
+        {
+            await blobs.DownloadToFileAsync(item.SourcePath, inputFile, ct);
+            var (repaired, _) = await WebcamRepair.RepairVideoAsync(ffmpeg, inputFile, outputFile, ct);
+            if (!repaired || !File.Exists(outputFile))
+                return TypedResults.Ok(item.ToDto());
+
+            var oldSourcePath = item.SourcePath;
+            var newSize = new FileInfo(outputFile).Length;
+            if (!string.Equals(item.Extension, ".mp4", StringComparison.OrdinalIgnoreCase))
+            {
+                item = item with { Extension = ".mp4", ContentType = "video/mp4", SizeBytes = newSize };
+                await blobs.UploadFileAsync(item.SourcePath, outputFile, item.ContentType, ct);
+                await storage.Blob(oldSourcePath).DeleteIfExistsAsync(cancellationToken: ct);
+            }
+            else
+            {
+                await blobs.UploadFileAsync(item.SourcePath, outputFile, item.ContentType, ct);
+                item = item with { SizeBytes = newSize };
+            }
+
+            await thumbnails.CreateAsync(item, ct);
+            await media.SaveAsync(item, ct);
+            return TypedResults.Ok(item.ToDto());
+        }
+        finally
+        {
+            try { File.Delete(inputFile); } catch (IOException) { }
+            try { File.Delete(outputFile); } catch (IOException) { }
         }
     }
 

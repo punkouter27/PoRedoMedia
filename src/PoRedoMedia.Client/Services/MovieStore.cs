@@ -417,13 +417,8 @@ public sealed class MovieStore(MovieApi api, IJSRuntime js, AppSettings settings
         string.IsNullOrWhiteSpace(RoastVoice) ? null : RoastVoice, Mix.Crude, string.IsNullOrWhiteSpace(Title) ? null : Title.Trim(), Mix.Encode(), Narrator.Encode(),
         Auto, Cut, Format, BurnCaptions, string.IsNullOrWhiteSpace(RoastContext) ? null : RoastContext.Trim());
 
-    /// <summary>Auto mode: the films alone, and the app decides everything else.</summary>
-    public MovieLessonRequest JustMakeRequest() => LessonRequest() with
-    {
-        Auto = true,
-        Cut = MovieLessonRequest.BestParts,
-        Format = MovieLessonRequest.AutoFormat,
-    };
+    /// <summary>Auto mode: the app decides series, pace, music, narrator and roast while keeping the user's Use and Format choices.</summary>
+    public MovieLessonRequest JustMakeRequest() => LessonRequest() with { Auto = true };
 
     public async Task StartMovieAsync(MovieLessonRequest? request = null)
     {

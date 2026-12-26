@@ -215,7 +215,7 @@ public sealed partial class FFmpegProcess
     /// <see cref="ProbeTimeout"/> (it is then killed, like a render that overruns). A probe had no
     /// limit at all, so one stuck on a damaged upload held the run's lane for good.
     /// </summary>
-    private async Task<string?> ProbeAsync(string[] args, CancellationToken ct)
+    internal async Task<string?> ProbeAsync(string[] args, CancellationToken ct)
     {
         try
         {
@@ -311,7 +311,7 @@ public sealed partial class FFmpegProcess
     }
 
     /// <summary>Builds a ProcessStartInfo with discrete arguments via ArgumentList (no shell/quote interpolation).</summary>
-    private ProcessStartInfo BuildPsi(string fileName, IEnumerable<string> arguments)
+    internal ProcessStartInfo BuildPsi(string fileName, IEnumerable<string> arguments)
     {
         var psi = CreateBasePsi(fileName);
         foreach (var arg in arguments)
