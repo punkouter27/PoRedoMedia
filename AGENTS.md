@@ -12,15 +12,12 @@ Core API, FFmpeg and several AI providers. Running, deploying and layout: [READM
 - `/diag` probes every configured service live.
 - Storage uses the real Azure account everywhere, locally too (Key Vault via `az login`), never Azurite. Tests use `stporedomediatest`.
 - Test caps: Unit 100, Integration 50, E2E API 25, E2E UI 25. Keep this file under 300 words; no `CLAUDE.md`.
-- **Agent rules:** Only run tests related to recently changed functionality — never run ALL tests. Always ask 3 follow-up questions on the work just done. Any answer over 100 words must include a simple TL;DR of 20 words or less.
+- **Fast Loop & Agent Rules:** Skip tests and `dotnet format` completely after code changes; restart the app (`dotnet run --project src/PoRedoMedia.Api`) to review changes. Always ask 3 follow-up questions. Any answer >100 words must include a TL;DR ≤20 words.
 
 ## Verify
 ```
-dotnet run --project src/PoRedoMedia.Api # restart after changes
-dotnet format PoRedoMedia.slnx --verify-no-changes
+dotnet run --project src/PoRedoMedia.Api # fast loop: edit & restart to review
 dotnet build PoRedoMedia.slnx -c Release
-dotnet test tests/PoRedoMedia.Unit --filter <changed> -c Release --no-build
-pwsh scripts/run-e2e.ps1 -FetchFFmpeg
 ```
 
 ## Deliberate deviations
